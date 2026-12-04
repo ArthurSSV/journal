@@ -794,34 +794,6 @@ input[type=date],input[type=datetime-local]{min-width:0;max-width:100%;box-sizin
 .wins-i{display:flex;align-items:center;gap:8px;margin-bottom:6px}.wins-i span{width:22px;height:22px;border-radius:50%;background:var(--up);color:#06210f;font-size:12px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto}
 .wins-st{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:10px}.wins-st div{background:var(--bg);border-radius:10px;padding:8px 10px}.wins-st b{display:block;font-size:18px}.wins-st span{font-size:11.5px;color:var(--tx3)}
 .wins-d{padding:8px 0;border-top:1px solid var(--line);font-size:13px;line-height:1.55}.wins-d .mut{font-size:11.5px}
-/* «День целиком»: режим, состояние, окно, расписание, ритуал после, отклонение, благодарность */
-.pill.w{background:rgba(224,168,82,.16);color:var(--warn);border-color:transparent}
-.dblk{border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
-.dblk h3{font-size:13.5px;font-weight:600;margin-bottom:2px}
-.dblk .dh{font-size:12px;color:var(--tx3);margin-bottom:10px;line-height:1.5}
-.drow{display:flex;align-items:center;gap:10px;margin-bottom:8px;flex-wrap:wrap}
-.drow>span{width:92px;font-size:13px;color:var(--tx2)}
-.dseg{display:inline-flex;flex-wrap:wrap;background:var(--bg);border-radius:9px;padding:2px;gap:2px}
-.dseg label,.dchips label{position:relative;cursor:pointer;display:block;margin:0;text-transform:none;letter-spacing:0;font-size:inherit}
-.dseg input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
-.dseg span{display:block;min-width:34px;text-align:center;padding:5px 10px;border-radius:7px;font-size:13px;color:var(--tx2)}
-.dseg input:checked+span{background:var(--acc);color:#fff}
-.dseg input:focus-visible+span{outline:2px solid var(--acc2)}
-.dchips{display:flex;flex-wrap:wrap;gap:6px}
-.dchips input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
-.dchips span{display:block;padding:5px 11px;border-radius:20px;background:var(--bg);border:1px solid var(--line);font-size:12.5px;color:var(--tx2)}
-.dchips input:checked+span{background:var(--acc);border-color:var(--acc);color:#fff}
-.dchips input:focus-visible+span{outline:2px solid var(--acc2)}
-.dtm{width:96px!important;text-align:center}
-.dcall{padding:10px 12px;border-radius:10px;background:rgba(59,130,246,.10);font-size:13px;line-height:1.5;margin-bottom:12px}
-.dcall b{display:block;font-size:11px;letter-spacing:.5px;text-transform:uppercase;color:var(--acc2);margin-bottom:2px}
-.dcall.w{background:rgba(224,168,82,.12)}.dcall.w b{color:var(--warn)}
-.dyn{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px dashed var(--line);font-size:13px;flex-wrap:wrap}
-.dyn:last-child{border-bottom:0}.dyn small{display:block;color:var(--tx3);font-size:11.5px}
-.grat-i span{background:var(--acc)!important;color:#fff!important}
-.teamday{border-top:1px solid var(--line);margin-top:10px;padding-top:8px;font-size:12.5px;line-height:1.6}
-.teamday h4{font-size:11.5px;font-weight:600;color:var(--tx3);text-transform:uppercase;letter-spacing:.4px;margin:8px 0 3px}
-.teamday .pill{margin:0 4px 4px 0}
 .ctrec{flex-basis:100%;font-size:12px;margin-top:6px;padding:8px 10px;border-radius:10px;line-height:1.5}
 .ctrec.ok{background:var(--up-bg);color:var(--up)}.ctrec.bad{background:rgba(255,159,10,.12)}.ctrec .mut{font-size:11.5px}
 .ctacc{flex-wrap:wrap}
@@ -1027,7 +999,6 @@ body.light .thsw{background:#e9e9ee}body.light .thsw span{color:#6e6e73}body.lig
           <div><label>Направление</label><select id="qSide"><option value="">Все</option><option value="buy">Buy</option><option value="sell">Sell</option></select></div>
           <div><label>Результат</label><select id="qRes"><option value="">Все</option><option value="w">Прибыль</option><option value="l">Убыток</option><option value="be">В ноль</option></select></div>
           <div><label>Сетап</label><select id="qSetup"><option value="">Все</option></select></div>
-          <div><label>Личное окно</label><select id="qWin"><option value="">Все</option><option value="in">В окне</option><option value="out">Вне окна</option><option value="na">Окно не задано</option></select></div>
           <div><label>С даты</label><input id="qFrom" type="date"></div>
           <div><label>По дату</label><input id="qTo" type="date"></div>
         </div>
@@ -1117,17 +1088,6 @@ body.light .thsw{background:#e9e9ee}body.light .thsw span{color:#6e6e73}body.lig
         <div class="chartbox"><h2>Частые ошибки</h2><div class="bars" id="byMist"></div></div>
       </div>
       <div class="chartbox" style="margin-top:12px"><h2>Распределение R</h2><canvas id="cR" height="190"></canvas></div>
-
-      <h2 style="margin:24px 0 4px;font-size:16px">Окно и состояние дня</h2>
-      <div class="sub" style="margin-bottom:10px">Из «Допуска дня»: личное окно, утреннее состояние и причины отклонений. Это наблюдение, а не диагноз — выводы имеют смысл от 20+ дней.</div>
-      <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">
-        <div class="chartbox"><h2>По личному окну</h2><div class="bars" id="byWin"></div></div>
-        <div class="chartbox"><h2>По сну перед торговым днём</h2><div class="bars" id="bySleep"></div></div>
-        <div class="chartbox"><h2>По стрессу утром</h2><div class="bars" id="byStress"></div></div>
-        <div class="chartbox"><h2>По состоянию утром</h2><div class="bars" id="byDayEmo"></div></div>
-        <div class="chartbox"><h2>По режиму дня</h2><div class="bars" id="byMode"></div></div>
-        <div class="chartbox"><h2>Причины отклонений · сделки этих дней</h2><div class="bars" id="byWhy"></div></div>
-      </div>
     </section>
 
     <!-- ======== JOURNAL ======== -->
@@ -2123,9 +2083,8 @@ function sorted(arr) {
 }
 function filtered() {
   const q = $('#qText').value.toLowerCase().trim(), sym = $('#qSym').value, side = $('#qSide').value,
-    res = $('#qRes').value, setup = $('#qSetup').value, from = $('#qFrom').value, to = $('#qTo').value, win = ($('#qWin') || {}).value || '';
+    res = $('#qRes').value, setup = $('#qSetup').value, from = $('#qFrom').value, to = $('#qTo').value;
   return TR.filter(t => {
-    if (win && typeof winTag === 'function') { const g = winTag(t); if (win === 'na' ? g : !g || g.out !== (win === 'out')) return false; }
     if (sym && t.symbol !== sym) return false;
     if (side && t.side !== side) return false;
     if (setup && (t.setup || '') !== setup) return false;
@@ -2571,7 +2530,7 @@ function renderTrades() {
     const grp = t.posId && POS_N[t.posId] > 1;
     return '<tr data-tid="' + t.id + '"' + (grp ? ' data-pos="' + esc(t.posId) + '" class="inpos"' : '') + ' onclick="hvHide();openTrade(\'' + t.id + '\')">' +
       '<td>' + dt(t.closeTime) + '</td>' +
-      '<td class="mut">' + dt(t.openTime) + winPill(t) + '</td>' +
+      '<td class="mut">' + dt(t.openTime) + '</td>' +
       '<td><b>' + esc(t.symbol) + '</b></td>' +
       '<td><span class="pill ' + (t.side === 'buy' ? 'b' : 's') + '">' + (t.side === 'buy' ? 'BUY' : 'SELL') + '</span></td>' +
       '<td class="num">' + (t.volume != null ? nf(t.volume) : '—') + '</td>' +
@@ -2595,7 +2554,7 @@ function renderTrades() {
   if (tc) tc.innerHTML = page.length ? page.map(t => {
     const d = px(t.symbol), r = R(t);
     return '<div class="tcard" onclick="openTrade(\'' + t.id + '\')"><div class="tc1"><span class="pill ' + (t.side === 'buy' ? 'b' : 's') + '">' + (t.side === 'buy' ? 'BUY' : 'SELL') + '</span>' +
-      '<b>' + esc(t.symbol) + '</b>' + (t.volume != null ? '<span class="mut">' + nf(t.volume) + ' лот</span>' : '') + tradeTagHtml(t) + winPill(t) +
+      '<b>' + esc(t.symbol) + '</b>' + (t.volume != null ? '<span class="mut">' + nf(t.volume) + ' лот</span>' : '') + tradeTagHtml(t) +
       '<span class="tcn ' + cls(t.net) + '">' + money(t.net) + '<small>' + pctTxt(netPct(t)) + (r !== null ? ' · ' + nf(r) + 'R' : '') + '</small></span></div>' +
       '<div class="tc2">' + dt(t.openTime) + ' → ' + (t.closeTime ? dt(t.closeTime).slice(-5) : '—') + ' · ' + (t.openPrice != null ? nf(t.openPrice, d) : '—') + ' → ' + (t.closePrice != null ? nf(t.closePrice, d) : '—') +
       (t.setup ? ' · ' + esc(t.setup) : '') + (t.shots && t.shots.length ? ' · 📎' : '') + '</div></div>';
@@ -3089,16 +3048,6 @@ function renderStats() {
   bars('#bySetup', group(arr, t => t.setup));
   bars('#byEmo', group(arr, t => t.emotion));
   bars('#byMist', group(arr, t => t.mistakes || []));
-  if (typeof winTag === 'function') {         // «День целиком»: окно, состояние, режим, отклонения
-    const dx = t => ((DSC.days || {})[dOnly(t.openTime || t.closeTime)] || {}), dd = t => dx(t).day || {};
-    const ord = (rows, keys) => rows.sort((a, b) => keys.indexOf(a.k) - keys.indexOf(b.k));
-    bars('#byWin', group(arr, t => { const g = winTag(t); return g ? (g.out ? 'Вне окна' : 'В окне') : null; }));
-    bars('#bySleep', ord(group(arr, t => { const s = dd(t).sleep; return !s ? null : s < 6 ? 'Меньше 6 ч' : s < 7 ? '6–7 ч' : s < 8 ? '7–8 ч' : '8 ч и больше'; }), ['Меньше 6 ч', '6–7 ч', '7–8 ч', '8 ч и больше']));
-    bars('#byStress', ord(group(arr, t => { const s = dd(t).st; return !s ? null : s <= 2 ? 'Низкий (1–2)' : s === 3 ? 'Средний (3)' : 'Высокий (4–5)'; }), ['Низкий (1–2)', 'Средний (3)', 'Высокий (4–5)']));
-    bars('#byDayEmo', group(arr, t => dd(t).emo));
-    bars('#byMode', group(arr, t => DAY_MODE[dd(t).mode]));
-    bars('#byWhy', group(arr, t => ((dx(t).eve || {}).dev || {}).why));
-  }
   rChart(arr.map(R).filter(v => v !== null && isFinite(v)));
 }
 
@@ -8245,7 +8194,7 @@ $('#fPeriod').onchange = () => { const v = $('#fPeriod').value; ['pnl', 'wr', 'd
 $('#calGrid').addEventListener('mousemove', calHover);
 $('#calGrid').addEventListener('mouseleave', () => $('#tip').classList.remove('on', 'wide'));
 $$('#calMode button').forEach(b => b.onclick = () => { calAll = b.dataset.m === 'all'; renderCal(); });
-['#qText', '#qSym', '#qSide', '#qRes', '#qSetup', '#qWin', '#qFrom', '#qTo'].forEach(s => {
+['#qText', '#qSym', '#qSide', '#qRes', '#qSetup', '#qFrom', '#qTo'].forEach(s => {
   const reset = () => { tPage = 1; renderTrades(); };
   $(s).oninput = reset; $(s).onchange = reset;
 });
@@ -8501,15 +8450,9 @@ async function dscSubmit(kind, date) {
   const cfg = dscCfg(), qs = cfg[kind], ans = dscRead('dsc_' + kind, qs); if (!ans) return;
   const d = dscDay(date); d[kind] = { at: Date.now(), ans };
   if (kind === 'evening') { const w = $$('#dsc_wins input').map(x => x.value.trim()).filter(Boolean); if (w.length) d.wins = w; else delete d.wins; }
-  // «День целиком»: необязательные поля утра и вечера
-  let extra = {};
-  if (kind === 'morning') { const x = dayRead(); if (x) d.day = x; const fx = dayLastFix(date); extra = { mx: { day: d.day || null, ans, fix: fx ? fx.fix : '' } }; }
-  if (kind === 'evening') { const e = dayEveRead(date); if (e) d.eve = e; else delete d.eve;
-    extra = { ex: Object.assign({ ans, wins: d.wins || [], out: dayTrades(date).filter(t => (winTag(t) || {}).out).length }, d.eve || {}) }; }
   saveDSC(); markDirty();
-  if (kind === 'evening' && extra.ex.grat) extra.ex.gs = gratStats().streak;
-  if (dscSrv()) { try { await dscCall('/d/day/put', { date, patch: Object.assign({ [kind]: true, log: kind === 'morning' ? 'Утренний чек-лист заполнен' : 'Разбор дня ' + date.split('-').reverse().join('.') + ' заполнен' }, extra) }); } catch (e) { toast('Сохранено на устройстве, сервер недоступен'); } }
-  dscDraftClear('dsc_' + kind + '@' + date); if (kind === 'evening') { dscDraftClear('wins@' + date); dscDraftClear('eve@' + date); } else dscDraftClear('day@' + date);
+  if (dscSrv()) { try { await dscCall('/d/day/put', { date, patch: { [kind]: true, log: kind === 'morning' ? 'Утренний чек-лист заполнен' : 'Разбор дня ' + date.split('-').reverse().join('.') + ' заполнен' } }); } catch (e) { toast('Сохранено на устройстве, сервер недоступен'); } }
+  dscDraftClear('dsc_' + kind + '@' + date); if (kind === 'evening') dscDraftClear('wins@' + date);
   toast(kind === 'morning' ? 'Чек-лист заполнен' : 'Разбор дня сохранён'); dscApply(); renderDisc(true);
 }
 async function dscReentry(accId) {
@@ -8554,15 +8497,10 @@ function renderDisc(force) {
     h += '<div class="dscgate ' + (r.code === 'goal' ? 'ok' : cl) + '" style="margin-bottom:14px"><h2>' + (r.code === 'goal' ? '★ Цель дня выполнена' : r.code === 'ok' ? '✓ Допуск есть' : esc(r.text.split(':')[0])) + '</h2><p>' + esc(r.text) + '</p></div>' + goalsPlaque() + wdgHtml(false) + nbTodayCard();
     if (r.evDate && r.code === 'evening')
       h += '<div class="card" style="margin-bottom:14px"><h2>Разбор дня ' + dFull(r.evDate + 'T00:00:00Z') + '</h2><p class="mut" style="font-size:12px;margin:4px 0 10px">Без разбора прошлого торгового дня сегодняшний чек-лист не откроется.</p>' +
-        goalsPlanFact(r.evDate) + dscForm('dsc_evening', cfg.evening, r.evDate) + dayEveningHtml(r.evDate) + winsForm(r.evDate) + '<button class="btn pri" onclick="dscSubmit(\'evening\',\'' + r.evDate + '\')">Сохранить разбор</button></div>';
+        goalsPlanFact(r.evDate) + dscForm('dsc_evening', cfg.evening, r.evDate) + winsForm(r.evDate) + '<button class="btn pri" onclick="dscSubmit(\'evening\',\'' + r.evDate + '\')">Сохранить разбор</button></div>';
     else if (!d.morning && r.code === 'morning')
       h += '<div class="card" style="margin-bottom:14px"><h2>Утренний чек-лист</h2><p class="mut" style="font-size:12px;margin:4px 0 10px">Отметь все пункты и запиши план — после этого откроется допуск.</p>' +
-        dayMorningHtml(today) + dscForm('dsc_morning', cfg.morning) + '<button class="btn pri" onclick="dscSubmit(\'morning\',\'' + today + '\')">Получить допуск</button></div>';
-    if (d.morning) { const fx = dayLastFix(today), x = d.day || {};
-      if (fx || x.win || x.sched) h += '<div class="card" style="margin-bottom:14px"><h2>Мой день</h2>' +
-        (fx ? '<div class="dcall" style="margin-top:8px"><b>Сегодня меняю</b>' + esc(fx.fix) + '</div>' : '') +
-        '<div style="font-size:13px;line-height:1.7">' + (x.mode ? '<span class="pill">' + esc(DAY_MODE[x.mode] || '') + '</span> ' : '') + (x.win ? '<span class="pill">окно ' + esc(winTxt(x.win)) + '</span>' : '') +
-        (x.sched ? '<div style="margin-top:6px">' + esc(x.sched).replace(/\n/g, '<br>') + '</div>' : '') + '</div></div>'; }
+        dscForm('dsc_morning', cfg.morning) + '<button class="btn pri" onclick="dscSubmit(\'morning\',\'' + today + '\')">Получить допуск</button></div>';
     h += '<div class="card" style="margin-bottom:14px"><h2>Просадка дня по счетам</h2><div class="dscaccs">' + r.accs.map(a =>
       '<div class="dscacc"><div style="flex:1;min-width:140px"><b>' + esc(a.name) + '</b><div class="mut" style="font-size:11.5px">' + a.n + ' ' + plural(a.n, ['сделка', 'сделки', 'сделок']) + ' сегодня · баланс на начало дня ' + nf(a.start, 0) + '</div></div>' +
         '<div style="text-align:right"><b class="' + (a.pct < 0 ? 'dn' : a.pct > 0 ? 'up' : '') + '">' + (a.pct > 0 ? '+' : '') + nf(a.pct, 2) + '%</b><div class="mut" style="font-size:11.5px">лимит −' + nf(a.thr, 1) + '%</div></div>' +
@@ -8572,21 +8510,20 @@ function renderDisc(force) {
           dscForm('dsc_re_' + a.id, cfg.reentry) + '<button class="btn pri" onclick="dscReentry(\'' + a.id + '\')">Отправить и вернуться</button></div>' : '')
     ).join('') + '</div></div>';
     if (d.morning && !d.evening && r.accs.some(a => a.n))
-      h += '<div class="card" style="margin-bottom:14px"><h2>Разбор сегодняшнего дня</h2><p class="mut" style="font-size:12px;margin:4px 0 10px">Сделай вечером — тогда завтра утром сразу откроется чек-лист.</p>' + goalsPlanFact(today) + dscForm('dsc_evening', cfg.evening, today) + dayEveningHtml(today) + winsForm(today) +
+      h += '<div class="card" style="margin-bottom:14px"><h2>Разбор сегодняшнего дня</h2><p class="mut" style="font-size:12px;margin:4px 0 10px">Сделай вечером — тогда завтра утром сразу откроется чек-лист.</p>' + goalsPlanFact(today) + dscForm('dsc_evening', cfg.evening, today) + winsForm(today) +
         '<button class="btn" onclick="dscSubmit(\'evening\',\'' + today + '\')">Сохранить разбор</button></div>';
-    h += winsCard() + gratCard();
+    h += winsCard();
     const log = (d.log || []).slice().reverse();
     if (log.length) h += '<div class="card" style="margin-bottom:14px"><h2>События дня</h2>' + log.map(x => '<div style="font-size:12.5px;padding:3px 0"><span class="mut">' + new Date(x.at).toTimeString().slice(0, 5) + '</span> · ' + esc(x.t) + '</div>').join('') + '</div>';
   }
   h += '<div class="card"><h2>Команда</h2>';
   if (!dscSrv()) h += '<p class="mut" style="font-size:12.5px;margin-top:6px">Чтобы вступить в команду наставника, войди через Google: Настройки → Google Диск.</p>';
-  else if (team) h += '<p style="font-size:13px;margin:6px 0">«' + esc(team.name) + '» · наставник ' + esc(team.mentorEmail || '') + '</p><p class="mut" style="font-size:12px;margin-bottom:10px">Наставник видит статус допуска, проценты просадки, ответы повторного допуска, утренний чек-лист (режим, состояние, окно, план дня) и вечерний разбор (ритуал, отклонения, изменение на завтра, благодарность и успехи). Сделки и суммы — нет.</p><button class="btn sm" onclick="dscLeave()">Выйти из команды</button>';
+  else if (team) h += '<p style="font-size:13px;margin:6px 0">«' + esc(team.name) + '» · наставник ' + esc(team.mentorEmail || '') + '</p><p class="mut" style="font-size:12px;margin-bottom:10px">Наставник видит только статус допуска, проценты просадки и ответы повторного допуска. Сделки, суммы и журнал — нет.</p><button class="btn sm" onclick="dscLeave()">Выйти из команды</button>';
   else h += '<p class="mut" style="font-size:12.5px;margin:6px 0 10px">Есть код от наставника? Вступи в команду — правила допуска будет задавать он.</p><div class="row" style="gap:6px;max-width:380px;flex-wrap:nowrap"><input id="dscCode" placeholder="Код, например K7M2QX" style="text-transform:uppercase"><button class="btn pri" onclick="dscJoin()">Вступить</button></div>';
   if (dscActive() && !team) h += '<div style="margin-top:12px"><button class="btn sm" onclick="dscEnable(false)">Выключить режим допуска</button></div>';
   h += '</div>';
   box.innerHTML = h;
-  box.querySelectorAll('input,textarea').forEach(el => { const k = dscFKey(el); if (!k || !(k in DSC_DRAFT)) return; if (el.type === 'checkbox') el.checked = !!DSC_DRAFT[k]; else if (el.type === 'radio') el.checked = DSC_DRAFT[k] === el.value; else el.value = DSC_DRAFT[k]; });
-  dayLive();
+  box.querySelectorAll('input,textarea').forEach(el => { const k = dscFKey(el); if (!k || !(k in DSC_DRAFT)) return; if (el.type === 'checkbox') el.checked = !!DSC_DRAFT[k]; else el.value = DSC_DRAFT[k]; });
 }
 
 function wdgHtml(compact) {
@@ -8616,191 +8553,6 @@ function winsCard() {
   return '<div class="card" style="margin-bottom:14px"><div class="dl-h"><h2 style="margin:0">Копилка успехов</h2><span class="mut" style="font-size:12.5px">всего ' + st.total + '</span></div>' +
     '<div class="wins-st"><div><b class="up">' + st.month + '</b><span>за этот месяц</span></div><div><b>' + st.streak + '</b><span>' + plural(st.streak, ['день', 'дня', 'дней']) + ' подряд</span></div><div><b>' + st.keys.length + '</b><span>' + plural(st.keys.length, ['день', 'дня', 'дней']) + ' с успехами</span></div></div>' +
     last.map(k => '<div class="wins-d"><span class="mut">' + dFull(k + 'T00:00:00Z') + '</span>' + DSC.days[k].wins.map(w => '<div>✓ ' + esc(w) + '</div>').join('') + '</div>').join('') + '</div>';
-}
-
-/* =================== ДЕНЬ ЦЕЛИКОМ: режим, состояние, личное окно, расписание, ритуал после, отклонение, благодарность ===================
-   Утро → DSC.days[дата].day = { mode, sleep, en, st, fo, emo, win:[['10:00','13:00'],…], sched }
-   Вечер → DSC.days[дата].eve = { rit:{ term, sw }, dev:{ why, fix }, grat:[…], good }
-   Всё необязательное: допуск по-прежнему открывают галочки и план. Наставник видит всё это в «Команде». */
-const DAY_MODE = { trade: 'Торгую', watch: 'Наблюдаю', rest: 'Отдыхаю' };
-const DAY_EMO = ['Спокойствие', 'Уверенность', 'Сомнение', 'Спешка', 'Страх', 'Усталость', 'Раздражение', 'Другое'];
-const DAY_WHY = ['Спешка / импульс', 'Усталость / низкая концентрация', 'Неясный план / сетап', 'Потеря границы времени', 'Внешнее событие / обязанности', 'Техническая проблема', 'Другое'];
-const DAY_YN = ['Да', 'Нет', 'Н/П'];
-function tmMin(s) { const m = String(s || '').match(/(\d{1,2})[:.](\d{2})/); if (!m || +m[1] > 24 || +m[2] > 59) return null; return (+m[1] * 60 + +m[2]) % 1440; }
-function tmStr(n) { return P2(Math.floor(n / 60) % 24) + ':' + P2(n % 60); }
-function tmDur(n) { return n >= 60 ? Math.floor(n / 60) + ' ч' + (n % 60 ? ' ' + (n % 60) + ' мин' : '') : n + ' мин'; }
-/* обычное окно из «Старт → Окно и график», например «10:00–13:00 и 16:30–18:00» */
-function winDefault() {
-  const s = (typeof ST !== 'undefined' && ST.window) || '', out = [], re = /(\d{1,2}[:.]\d{2})\s*[–—-]\s*(\d{1,2}[:.]\d{2})/g; let m;
-  while ((m = re.exec(s)) && out.length < 2) { const a = tmMin(m[1]), b = tmMin(m[2]); if (a != null && b != null) out.push([tmStr(a), tmStr(b)]); }
-  return out;
-}
-/* окно на дату: из утреннего чек-листа; если его нет — обычное окно из «Старт»; если нет и его — не задано */
-function winOf(date) {
-  const x = ((typeof DSC !== 'undefined' && DSC.days || {})[date] || {}).day;
-  if (x && (x.mode === 'rest' || x.mode === 'watch')) return { w: [], mode: x.mode, src: 'day' };
-  if (x && x.win && x.win.length) return { w: x.win, src: 'day' };
-  const w = winDefault(); return w.length ? { w, src: 'start' } : null;
-}
-/* сделка относительно личного окна (по времени входа): null — окно не задано (Н/П) */
-function winTag(t) {
-  const v = t.openTime || t.closeTime; if (!v) return null; const d = new Date(v); if (isNaN(d)) return null;
-  const W = winOf(dOnly(v)); if (!W) return null;
-  const m = d.getUTCHours() * 60 + d.getUTCMinutes();
-  if (!W.w.length) return { out: true, txt: W.mode === 'rest' ? 'в день отдыха' : 'в день наблюдения' };
-  let after = Infinity, before = Infinity;
-  for (const [a, b] of W.w) {
-    const A = tmMin(a), B = tmMin(b); if (A == null || B == null) continue;
-    if (A <= B ? m >= A && m <= B : m >= A || m <= B) return { out: false };
-    after = Math.min(after, (m - B + 1440) % 1440); before = Math.min(before, (A - m + 1440) % 1440);
-  }
-  if (!isFinite(after)) return null;
-  return { out: true, txt: after <= before ? '+' + tmDur(after) : 'за ' + tmDur(before) + ' до окна' };
-}
-function winPill(t) { if (typeof DSC === 'undefined') return ''; const g = winTag(t); return g && g.out ? ' <span class="pill w" title="Вход вне личного окна торговли">вне окна ' + esc(g.txt) + '</span>' : ''; }
-function winTxt(w) { return (w || []).map(x => x[0] + '–' + x[1]).join(', '); }
-/* последнее изменение «на завтра» до этой даты */
-function dayLastFix(date) {
-  const ks = Object.keys(DSC.days || {}).filter(k => k < date && ((DSC.days[k].eve || {}).dev || {}).fix).sort();
-  return ks.length ? { date: ks[ks.length - 1], fix: DSC.days[ks[ks.length - 1]].eve.dev.fix } : null;
-}
-/* окно, которое подставить утром: последнее заданное, иначе из «Старт» */
-function dayWinGuess(date) {
-  const ks = Object.keys(DSC.days || {}).filter(k => k < date && ((DSC.days[k].day || {}).win || []).length).sort();
-  return ks.length ? DSC.days[ks[ks.length - 1]].day.win : winDefault();
-}
-function dRadio(i, val, txt, name, on) { return '<label><input type="radio" name="' + name + '" data-i="' + i + '" value="' + esc(val) + '"' + (on ? ' checked' : '') + '><span>' + esc(txt) + '</span></label>'; }
-function dSeg(i, list, name, cls, def) { return '<div class="' + (cls || 'dseg') + '">' + list.map(v => Array.isArray(v) ? dRadio(i, v[0], v[1], name, v[0] === def) : dRadio(i, v, v, name, v === def)).join('') + '</div>'; }
-/* утро: блоки перед галочками чек-листа */
-function dayMorningHtml(date) {
-  const fx = dayLastFix(date), w = dayWinGuess(date), n = 'dm' + date.replace(/-/g, '');
-  const tm = (i, v) => '<input type="time" class="dtm" data-i="' + i + '" value="' + esc(v || '') + '">';
-  return '<div id="dsc_day" data-dk="day@' + date + '">' +
-    (fx ? '<div class="dcall"><b>Вчера ты решил изменить</b>' + esc(fx.fix) + '</div>' : '') +
-    '<div class="dblk" style="border-top:0;padding-top:0;margin-top:0"><h3>Режим дня</h3><div class="dh">«Наблюдаю» и «Отдыхаю» — нормальный выбор, а не провал.</div>' +
-      dSeg('mode', [['trade', 'Торгую'], ['watch', 'Наблюдаю'], ['rest', 'Отдыхаю']], n + 'mode', '', 'trade') + '</div>' +
-    '<div class="dblk"><h3>Состояние</h3><div class="dh">По желанию. В Аналитике будет видно, как сон, стресс и эмоция связаны с результатом.</div>' +
-      '<div class="drow"><span>Сон, ч</span><input type="number" class="dtm" data-i="sleep" min="0" max="16" step="0.5" inputmode="decimal" placeholder="7"></div>' +
-      [['en', 'Энергия'], ['st', 'Стресс'], ['fo', 'Фокус']].map(x => '<div class="drow"><span>' + x[1] + '</span>' + dSeg(x[0], ['1', '2', '3', '4', '5'], n + x[0]) + '</div>').join('') +
-      '<div class="drow" style="align-items:flex-start"><span style="padding-top:5px">Эмоция</span>' + dSeg('emo', DAY_EMO, n + 'emo', 'dchips') + '</div>' +
-      '<div class="dcall w" id="dsWarn" style="display:none;margin:8px 0 0"></div></div>' +
-    '<div class="dblk" id="dsWin"><h3>Личное окно торговли</h3><div class="dh">' + (Object.keys(DSC.days || {}).some(k => k < date && ((DSC.days[k].day || {}).win || []).length) ? 'Подставлено из прошлого дня' : w.length ? 'Подставлено из «Старт → Окно и график»' : 'Задай своё окно') + '. Второе окно — если есть. Сделки вне окна Дневник отметит сам.</div>' +
-      '<div class="row" style="gap:8px">' + tm('w0a', (w[0] || [])[0]) + '<span class="mut">—</span>' + tm('w0b', (w[0] || [])[1]) + '<span class="mut" style="margin:0 4px">и</span>' + tm('w1a', (w[1] || [])[0]) + '<span class="mut">—</span>' + tm('w1b', (w[1] || [])[1]) + '</div></div>' +
-    '<div class="dblk"><h3>План дня вне рынка</h3><div class="dh">По строке на блок: «время — занятие». Рынок — один рабочий блок, а не весь день.</div>' +
-      '<textarea data-i="sched" rows="3" placeholder="07:00 — завтрак, зарядка&#10;13:30 — прогулка после окна&#10;19:00 — семья, без графиков"></textarea></div>' +
-    '<div class="dblk"><h3>Чек-лист</h3></div></div>';
-}
-function dVal(box, i) {
-  const els = box ? box.querySelectorAll('[data-i="' + i + '"]') : [];
-  for (const e of els) { if (e.type === 'radio') { if (e.checked) return e.value; } else return (e.value || '').trim(); }
-  return '';
-}
-function dayRead() {
-  const box = $('#dsc_day'); if (!box) return null;
-  const x = { mode: dVal(box, 'mode') || 'trade' }, sl = parseFloat(dVal(box, 'sleep').replace(',', '.'));
-  if (isFinite(sl) && sl > 0 && sl <= 16) x.sleep = sl;
-  ['en', 'st', 'fo'].forEach(k => { const v = +dVal(box, k); if (v >= 1 && v <= 5) x[k] = v; });
-  const e = dVal(box, 'emo'); if (e) x.emo = e;
-  if (x.mode === 'trade') { const w = []; [0, 1].forEach(j => { const a = tmMin(dVal(box, 'w' + j + 'a')), b = tmMin(dVal(box, 'w' + j + 'b')); if (a != null && b != null) w.push([tmStr(a), tmStr(b)]); }); if (w.length) x.win = w; }
-  const s = dVal(box, 'sched'); if (s) x.sched = s.slice(0, 2000);
-  return x;
-}
-/* подсказка «состояние ниже нормы» и скрытие окна в день без торговли — по ходу заполнения */
-function dayLive() {
-  const box = $('#dsc_day'); if (!box) return;
-  const mode = dVal(box, 'mode') || 'trade', wb = $('#dsWin'); if (wb) wb.style.display = mode === 'trade' ? '' : 'none';
-  const why = [], sl = parseFloat(dVal(box, 'sleep').replace(',', '.')), en = +dVal(box, 'en'), st = +dVal(box, 'st'), fo = +dVal(box, 'fo'), emo = dVal(box, 'emo');
-  if (sl > 0 && sl < 6) why.push('сон ' + nf(sl, 1) + ' ч'); if (en && en <= 2) why.push('энергия ' + en + '/5'); if (st >= 4) why.push('стресс ' + st + '/5'); if (fo && fo <= 2) why.push('фокус ' + fo + '/5');
-  if (['Спешка', 'Страх', 'Усталость', 'Раздражение'].includes(emo)) why.push('эмоция «' + emo + '»');
-  const el = $('#dsWarn'); if (!el) return;
-  el.style.display = why.length && mode === 'trade' ? '' : 'none';
-  el.innerHTML = '<b>Состояние ниже твоей нормы</b>Сегодня: ' + esc(why.join(', ')) + '. Подумай про режим «Наблюдаю» или половинный риск. Это подсказка, допуск она не закрывает.';
-}
-document.addEventListener('input', e => { if (e.target.closest && e.target.closest('#dsc_day')) dayLive(); });
-document.addEventListener('change', e => { if (e.target.closest && e.target.closest('#dsc_day')) dayLive(); });
-/* сделки дня по всем счетам */
-function dayTrades(date) { const out = []; liveAccs().forEach(a => accTrades(a.id).forEach(t => { if (dOnly(t.openTime || t.closeTime) === date) out.push(t); })); return out; }
-/* вечер: блоки после основных вопросов разбора */
-function dayEveningHtml(date) {
-  const tr = dayTrades(date), n = 'de' + date.replace(/-/g, ''), W = winOf(date);
-  const outs = tr.filter(t => (winTag(t) || {}).out), last = tr.map(t => new Date(t.openTime || t.closeTime)).filter(d => !isNaN(d)).sort((a, b) => b - a)[0];
-  const rsum = arr => arr.map(R).filter(v => v !== null && isFinite(v)).reduce((s, v) => s + v, 0);
-  let facts = '';
-  if (tr.length) {
-    const lastM = last ? last.getUTCHours() * 60 + last.getUTCMinutes() : null, endM = W && W.w.length ? Math.max(...W.w.map(x => tmMin(x[1]))) : null;
-    facts = '<div class="kpis" style="margin:12px 0 0"><div class="kpi"><div class="k">Сделок</div><div class="v">' + tr.length + '</div><div class="x">' + (W ? (tr.length - outs.length) + ' в окне · ' + outs.length + ' вне окна' : 'окно не задано') + '</div></div>' +
-      (W ? '<div class="kpi"><div class="k">Результат</div><div class="v ' + cls(rsum(tr)) + '">' + (rsum(tr) > 0 ? '+' : '') + nf(rsum(tr), 1) + 'R</div><div class="x">в окне ' + nf(rsum(tr.filter(t => !outs.includes(t))), 1) + 'R · вне ' + nf(rsum(outs), 1) + 'R</div></div>' : '') +
-      (lastM != null ? '<div class="kpi"><div class="k">Последний вход</div><div class="v ' + (endM != null && lastM > endM ? 'warn' : '') + '">' + tmStr(lastM) + '</div><div class="x">' + (W && W.w.length ? 'окно ' + esc(winTxt(W.w)) : W ? 'день «' + DAY_MODE[W.mode] + '»' : 'окно не задано') + '</div></div>' : '') + '</div>';
-  }
-  return '<div id="dsc_eve_' + date + '" data-dk="eve@' + date + '">' + facts +
-    (tr.length ? '<div class="dblk"><h3>Ритуал после торговли</h3><div class="dh">Да / Нет / Н/П.</div>' +
-      '<div class="dyn"><div>Терминал закрыт вовремя' + (outs.length ? '<small>' + outs.length + ' ' + plural(outs.length, ['вход', 'входа', 'входов']) + ' вне окна</small>' : '') + '</div>' + dSeg('term', DAY_YN, n + 'term') + '</div>' +
-      '<div class="dyn"><div>Переключился на жизнь вне рынка</div>' + dSeg('sw', DAY_YN, n + 'sw') + '</div></div>' : '') +
-    '<div class="dblk"><h3>Отклонение · только если было</h3><div class="dh">Причина — из списка, чтобы потом считать. Изменение на завтра покажется утром первым.</div>' +
-      dSeg('why', DAY_WHY, n + 'why', 'dchips') +
-      '<div class="field" style="margin:10px 0 0"><label>Одно изменение на завтра</label><textarea data-i="fix" rows="2" placeholder="В 18:00 закрываю терминал и ставлю таймер"></textarea></div></div>' +
-    '<div class="dblk"><h3>Благодарность</h3><div class="dh">1–3 вещи, не про торговлю. Успехи дня — отдельно, ниже.</div>' +
-      [0, 1, 2].map(j => '<div class="wins-i grat-i"><span>' + (j + 1) + '</span><input data-i="g' + j + '" placeholder="' + ['Спокойное утро с семьёй', 'За что ещё благодарен сегодня', 'По желанию'][j] + '"></div>').join('') +
-      '<div class="field" style="margin:8px 0 0"><label>Хороший момент вне рынка</label><input data-i="good" placeholder="Прогулка после окна"></div></div></div>';
-}
-function dayEveRead(date) {
-  const box = $('#dsc_eve_' + date); if (!box) return null;
-  const x = {}, term = dVal(box, 'term'), sw = dVal(box, 'sw'), why = dVal(box, 'why'), fix = dVal(box, 'fix'), good = dVal(box, 'good');
-  if (term || sw) x.rit = Object.assign({}, term ? { term } : {}, sw ? { sw } : {});
-  if (why || fix) x.dev = Object.assign({}, why ? { why } : {}, fix ? { fix: fix.slice(0, 500) } : {});
-  const g = [0, 1, 2].map(j => dVal(box, 'g' + j)).filter(Boolean).map(s => s.slice(0, 300)); if (g.length) x.grat = g;
-  if (good) x.good = good.slice(0, 300);
-  return x;
-}
-/* копилка благодарностей: серия считается по календарным дням, сегодня ещё можно дописать */
-function gratStats() {
-  const keys = Object.keys(DSC.days || {}).filter(k => ((DSC.days[k].eve || {}).grat || []).length).sort(), set = new Set(keys);
-  const n = new Date(), mk = n.getFullYear() + '-' + P2(n.getMonth() + 1);
-  let streak = 0; const d = new Date(); if (!set.has(dscToday())) d.setDate(d.getDate() - 1);
-  for (let i = 0; i < 1000; i++) { const k = d.getFullYear() + '-' + P2(d.getMonth() + 1) + '-' + P2(d.getDate()); if (!set.has(k)) break; streak++; d.setDate(d.getDate() - 1); }
-  return { keys, streak, month: keys.filter(k => k.slice(0, 7) === mk).length, total: keys.reduce((s, k) => s + DSC.days[k].eve.grat.length, 0) };
-}
-function gratCard() {
-  const st = gratStats(); if (!st.keys.length) return '';
-  return '<div class="card" style="margin-bottom:14px"><div class="dl-h"><h2 style="margin:0">Копилка благодарностей</h2><span class="mut" style="font-size:12.5px">всего ' + st.total + '</span></div>' +
-    '<div class="wins-st"><div><b style="color:var(--acc2)">' + st.streak + '</b><span>' + plural(st.streak, ['день', 'дня', 'дней']) + ' подряд</span></div><div><b>' + st.month + '</b><span>' + plural(st.month, ['день', 'дня', 'дней']) + ' за этот месяц</span></div><div><b>' + st.keys.length + '</b><span>' + plural(st.keys.length, ['день', 'дня', 'дней']) + ' всего</span></div></div>' +
-    st.keys.slice(-3).reverse().map(k => { const e = DSC.days[k].eve; return '<div class="wins-d"><span class="mut">' + dFull(k + 'T00:00:00Z') + '</span>' + e.grat.map(w => '<div>♡ ' + esc(w) + '</div>').join('') + (e.good ? '<div class="mut">Хороший момент: ' + esc(e.good) + '</div>' : '') + '</div>'; }).join('') +
-    '<button class="btn sm" style="margin-top:8px" onclick="gratRemind()">Вспомнить</button></div>';
-}
-function gratRemind() {
-  const st = gratStats(); if (!st.keys.length) return;
-  const k = st.keys[Math.floor(Math.random() * st.keys.length)], g = DSC.days[k].eve.grat;
-  toast(dFull(k + 'T00:00:00Z') + ' — ♡ ' + g[Math.floor(Math.random() * g.length)]);
-}
-/* для наставника: что трейдер заполнил за день (утро даты и разбор этой даты или накануне) */
-function teamDayHtml(d, p, date) {
-  const mx = (d || {}).mx || null, ev = (d || {}).ex ? { x: d.ex, when: 'сегодня' } : (p || {}).ex ? { x: p.ex, when: 'накануне' } : null;
-  if (!mx && !ev) return '';
-  let h = '<div class="teamday">';
-  if (mx) {
-    const x = mx.day || {}, warn = (x.sleep && x.sleep < 6) || (x.en && x.en <= 2) || x.st >= 4 || (x.fo && x.fo <= 2) || ['Спешка', 'Страх', 'Усталость', 'Раздражение'].includes(x.emo);
-    h += '<h4>Утро</h4><div>' + '<span class="pill">' + esc(DAY_MODE[x.mode] || 'Торгую') + '</span>' + (x.win ? '<span class="pill">окно ' + esc(winTxt(x.win)) + '</span>' : '') +
-      (x.sleep ? '<span class="pill' + (x.sleep < 6 ? ' w' : '') + '">сон ' + nf(x.sleep, 1) + ' ч</span>' : '') +
-      [['en', 'энергия'], ['st', 'стресс'], ['fo', 'фокус']].map(k => x[k[0]] ? '<span class="pill' + ((k[0] === 'st' ? x.st >= 4 : x[k[0]] <= 2) ? ' w' : '') + '">' + k[1] + ' ' + x[k[0]] + '/5</span>' : '').join('') +
-      (x.emo ? '<span class="pill' + (['Спешка', 'Страх', 'Усталость', 'Раздражение'].includes(x.emo) ? ' w' : '') + '">' + esc(x.emo) + '</span>' : '') + '</div>' +
-      (warn && x.mode === 'trade' ? '<div class="warn">Состояние ниже нормы, но выбран режим «Торгую».</div>' : '') +
-      (mx.fix ? '<div><span class="mut">Вчера решил изменить:</span> ' + esc(mx.fix) + '</div>' : '') +
-      (x.sched ? '<div><span class="mut">План вне рынка:</span><br>' + esc(x.sched).replace(/\n/g, '<br>') + '</div>' : '') +
-      (mx.ans || []).map(q => '<div><span class="mut">' + esc(q.q.replace(/:\s*$/, '')) + (q.a === '✓' ? '' : ':') + '</span> ' + (q.a === '✓' ? '<span class="up">✓</span>' : q.a ? esc(q.a) : '<span class="mut">—</span>') + '</div>').join('');
-  }
-  if (ev) {
-    const e = ev.x;
-    h += '<h4>Разбор ' + ev.when + (e.out ? ' · <span class="warn">' + e.out + ' ' + plural(e.out, ['вход', 'входа', 'входов']) + ' вне окна</span>' : '') + '</h4>' +
-      (e.ans || []).map(q => '<div><span class="mut">' + esc(q.q.replace(/:\s*$/, '')) + (q.a === '✓' ? '' : ':') + '</span> ' + (q.a === '✓' ? '<span class="up">✓</span>' : q.a ? esc(q.a) : '<span class="mut">—</span>') + '</div>').join('') +
-      (e.rit ? '<div>' + (e.rit.term ? '<span class="mut">Терминал закрыт вовремя:</span> <span class="' + (e.rit.term === 'Да' ? 'up' : e.rit.term === 'Нет' ? 'dn' : 'mut') + '">' + esc(e.rit.term) + '</span> ' : '') + (e.rit.sw ? '· <span class="mut">Переключился:</span> <span class="' + (e.rit.sw === 'Да' ? 'up' : e.rit.sw === 'Нет' ? 'dn' : 'mut') + '">' + esc(e.rit.sw) + '</span>' : '') + '</div>' : '') +
-      (e.dev && e.dev.why ? '<div><span class="mut">Причина отклонения:</span> <span class="pill w">' + esc(e.dev.why) + '</span></div>' : '') +
-      (e.dev && e.dev.fix ? '<div><span class="mut">Изменение на завтра:</span> ' + esc(e.dev.fix) + '</div>' : '') +
-      ((e.grat || []).length ? '<div>' + e.grat.map(g => '♡ ' + esc(g)).join('<br>') + '</div>' : '') +
-      (e.good ? '<div><span class="mut">Хороший момент:</span> ' + esc(e.good) + '</div>' : '') +
-      ((e.wins || []).length ? '<div>' + e.wins.map(w => '<span class="up">✓</span> ' + esc(w)).join('<br>') + '</div>' : '') +
-      (e.gs ? '<div class="mut" style="font-size:11.5px">Серия благодарностей: ' + e.gs + ' ' + plural(e.gs, ['день', 'дня', 'дней']) + '</div>' : '');
-  }
-  return h + '</div>';
 }
 
 
@@ -8971,7 +8723,6 @@ async function renderTeam(refresh) {
       '<div class="teamgrid"><div><span class="mut">Утро</span><b class="' + (d.morning ? 'up' : 'mut') + '">' + (d.morning ? '✓ ' + new Date(d.morning).toTimeString().slice(0, 5) : '—') + '</b></div>' +
       '<div><span class="mut">Разбор накануне</span><b class="' + (p.evening ? 'up' : 'mut') + '">' + (p.evening ? '✓' : '—') + '</b></div>' +
       accs.map(a => '<div><span class="mut">' + esc(a.name) + '</span><b class="' + (a.stop ? 'dn' : a.pct < 0 ? 'warn' : 'up') + '">' + (a.pct > 0 ? '+' : '') + nf(a.pct, 2) + '%</b><span class="mut" style="font-size:11px">лимит −' + nf(a.lim, 1) + '% · ' + a.trades + ' сд.' + (a.stop2 ? ' · стоп до завтра' : a.stop ? ' · стоп' : '') + '</span></div>').join('') + '</div>' +
-      teamDayHtml(d, p, TB.date) +
       ((d.re || []).length ? '<div class="teamre"><b style="font-size:12.5px">Повторный допуск: ' + d.re.length + '</b>' + d.re.map(x => '<div class="mut" style="font-size:11.5px;margin-top:6px">' + new Date(x.at).toTimeString().slice(0, 5) + ' · ' + esc((d.accs && d.accs[x.acc] && d.accs[x.acc].name) || '') + '</div>' + (x.ans || []).map(q => '<div style="font-size:12.5px;margin:2px 0"><span class="mut">' + esc(q.q.replace(/:\s*$/, '')) + ':</span> ' + esc(q.a) + '</div>').join('')).join('') + '</div>' : '') +
       '<div style="text-align:right;margin-top:6px"><button class="btn sm" style="color:var(--dn)" onclick="teamKick(\'' + r.sub + '\',\'' + esc(r.email) + '\')">Удалить из команды</button></div></div>';
   }).join('') : '<div class="card mut" style="margin-bottom:10px">Пока никого. Отправь трейдерам код — они вводят его в «Допуск дня → Команда».</div>';
