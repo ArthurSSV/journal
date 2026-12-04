@@ -794,6 +794,16 @@ input[type=date],input[type=datetime-local]{min-width:0;max-width:100%;box-sizin
 .wins-i{display:flex;align-items:center;gap:8px;margin-bottom:6px}.wins-i span{width:22px;height:22px;border-radius:50%;background:var(--up);color:#06210f;font-size:12px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto}
 .wins-st{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:10px}.wins-st div{background:var(--bg);border-radius:10px;padding:8px 10px}.wins-st b{display:block;font-size:18px}.wins-st span{font-size:11.5px;color:var(--tx3)}
 .wins-d{padding:8px 0;border-top:1px solid var(--line);font-size:13px;line-height:1.55}.wins-d .mut{font-size:11.5px}
+/* экран загрузки */
+#bootSplash{position:fixed;inset:0;z-index:1000;background:#0d1117;color:#e6edf3;display:flex;align-items:center;justify-content:center;transition:opacity .2s}
+#bootSplash.light{background:#f2f2f7;color:#1c1c1e}
+#bootSplash.out{opacity:0;pointer-events:none}
+#bootSplash .bs-in{display:flex;flex-direction:column;align-items:center;gap:6px}
+#bootSplash b{font-size:20px;font-weight:600;letter-spacing:.2px}
+#bootSplash span{font-size:13px;opacity:.55}
+#bootSplash i{width:120px;height:3px;border-radius:2px;margin-top:10px;background:linear-gradient(90deg,transparent,#3b82f6,transparent) no-repeat;background-size:50% 100%;animation:bsRun 1.1s ease-in-out infinite;opacity:.9}
+@keyframes bsRun{0%{background-position:-60px 0}100%{background-position:180px 0}}
+@media (prefers-reduced-motion:reduce){#bootSplash i{animation:none;background:#3b82f6;opacity:.4}}
 /* «День целиком»: режим, состояние, окно, расписание, ритуал после, отклонение, благодарность */
 .pill.w{background:rgba(224,168,82,.16);color:var(--warn);border-color:transparent}
 .dblk{border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
@@ -901,6 +911,9 @@ body.light .thsw{background:#e9e9ee}body.light .thsw span{color:#6e6e73}body.lig
 </style>
 </head>
 <body>
+<!-- экран загрузки: закрывает пустую заготовку, пока сделки читаются из памяти устройства; убирает boot() -->
+<div id="bootSplash"><div class="bs-in"><b>Дневник трейдера</b><span>Загрузка…</span><i></i></div></div>
+<script>try { var th = localStorage.getItem('fxj.theme') || 'dark'; if (th === 'light' || (th === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches)) document.getElementById('bootSplash').className = 'light'; } catch (e) {}</script>
 <div class="app">
   <aside class="side">
     <div class="brand"><b>Дневник трейдера</b><span>Forex · cTrader</span></div>
@@ -1802,6 +1815,8 @@ body.light .thsw{background:#e9e9ee}body.light .thsw span{color:#6e6e73}body.lig
     if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', boot); return; }   // ждём, пока страница прочитана целиком
     booted = true;
     document.querySelectorAll('script[type="text/fxj"]').forEach(sc => { const n = document.createElement('script'); n.textContent = sc.textContent; sc.parentNode.insertBefore(n, sc.nextSibling); });
+    const sp = document.getElementById('bootSplash');                            // всё нарисовано — убираем экран загрузки
+    if (sp) { sp.classList.add('out'); setTimeout(() => sp.remove(), 250); }
   }
   function patch() {
     SP.getItem = function (k) { return isT(this, k) ? (k in MEM ? MEM[k] : null) : oGet.call(this, k); };
@@ -2125,7 +2140,7 @@ function filtered() {
   const q = $('#qText').value.toLowerCase().trim(), sym = $('#qSym').value, side = $('#qSide').value,
     res = $('#qRes').value, setup = $('#qSetup').value, from = $('#qFrom').value, to = $('#qTo').value, win = ($('#qWin') || {}).value || '';
   return TR.filter(t => {
-    if (win && typeof winTag === 'function') { const g = winTag(t); if (win === 'na' ? g : !g || g.out !== (win === 'out')) return false; }
+    if (win && DAY_READY) { const g = winTag(t); if (win === 'na' ? g : !g || g.out !== (win === 'out')) return false; }
     if (sym && t.symbol !== sym) return false;
     if (side && t.side !== side) return false;
     if (setup && (t.setup || '') !== setup) return false;
@@ -3089,7 +3104,7 @@ function renderStats() {
   bars('#bySetup', group(arr, t => t.setup));
   bars('#byEmo', group(arr, t => t.emotion));
   bars('#byMist', group(arr, t => t.mistakes || []));
-  if (typeof winTag === 'function') {         // «День целиком»: окно, состояние, режим, отклонения
+  if (DAY_READY) {         // «День целиком»: окно, состояние, режим, отклонения (при запуске ещё не готово)
     const dx = t => ((DSC.days || {})[dOnly(t.openTime || t.closeTime)] || {}), dd = t => dx(t).day || {};
     const ord = (rows, keys) => rows.sort((a, b) => keys.indexOf(a.k) - keys.indexOf(b.k));
     bars('#byWin', group(arr, t => { const g = winTag(t); return g ? (g.out ? 'Вне окна' : 'В окне') : null; }));
@@ -8637,13 +8652,15 @@ function winDefault() {
 }
 /* окно на дату: из утреннего чек-листа; если его нет — обычное окно из «Старт»; если нет и его — не задано */
 function winOf(date) {
-  const x = ((typeof DSC !== 'undefined' && DSC.days || {})[date] || {}).day;
+  if (!DAY_READY) return null;
+  const x = ((DSC.days || {})[date] || {}).day;
   if (x && (x.mode === 'rest' || x.mode === 'watch')) return { w: [], mode: x.mode, src: 'day' };
   if (x && x.win && x.win.length) return { w: x.win, src: 'day' };
   const w = winDefault(); return w.length ? { w, src: 'start' } : null;
 }
 /* сделка относительно личного окна (по времени входа): null — окно не задано (Н/П) */
 function winTag(t) {
+  if (!DAY_READY) return null;
   const v = t.openTime || t.closeTime; if (!v) return null; const d = new Date(v); if (isNaN(d)) return null;
   const W = winOf(dOnly(v)); if (!W) return null;
   const m = d.getUTCHours() * 60 + d.getUTCMinutes();
@@ -8657,7 +8674,7 @@ function winTag(t) {
   if (!isFinite(after)) return null;
   return { out: true, txt: after <= before ? '+' + tmDur(after) : 'за ' + tmDur(before) + ' до окна' };
 }
-function winPill(t) { if (typeof DSC === 'undefined') return ''; const g = winTag(t); return g && g.out ? ' <span class="pill w" title="Вход вне личного окна торговли">вне окна ' + esc(g.txt) + '</span>' : ''; }
+function winPill(t) { if (!DAY_READY) return ''; const g = winTag(t); return g && g.out ? ' <span class="pill w" title="Вход вне личного окна торговли">вне окна ' + esc(g.txt) + '</span>' : ''; }
 function winTxt(w) { return (w || []).map(x => x[0] + '–' + x[1]).join(', '); }
 /* последнее изменение «на завтра» до этой даты */
 function dayLastFix(date) {
@@ -8803,6 +8820,11 @@ function teamDayHtml(d, p, date) {
   return h + '</div>';
 }
 
+
+/* «День целиком» готов: DSC и константы выше уже созданы. До этой строки (при первом renderAll на запуске)
+   DAY_READY = undefined — метки окна и блок в Аналитике пропускаются, а не падают с ошибкой. */
+var DAY_READY = true;
+if (typeof renderTrades === 'function' && typeof currentPage !== 'undefined' && currentPage === 'trades') { try { renderTrades(); } catch (e) {} }
 
 /* =================== ЦЕЛЕВАЯ ТЕТРАДЬ: неделя и день (по образцу тетради инструктора) =================== */
 const LS_NB = 'fxj.nb.v1';
