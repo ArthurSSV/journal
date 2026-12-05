@@ -1236,6 +1236,10 @@ body.light .thsw{background:#e9e9ee}body.light .thsw span{color:#6e6e73}body.lig
       <div class="row" style="justify-content:space-between;margin-bottom:14px;align-items:flex-end"><div><h1>Баланс</h1><div class="sub" id="balSub">—</div></div></div>
       <div id="balBody"></div>
     </section>
+    <section class="page" id="p-week">
+      <div class="row" style="justify-content:space-between;margin-bottom:14px;align-items:flex-end"><div><h1>Неделя</h1><div class="sub" id="wkSub">—</div></div></div>
+      <div id="wkBody"></div>
+    </section>
     <section class="page" id="p-circ">
       <div class="row" style="justify-content:space-between;margin-bottom:14px">
         <div><h1>Дневник кружков</h1><div class="sub" id="circSub">Один кружок — одна сделка за день</div></div>
@@ -7063,7 +7067,7 @@ async function buildBackup(withKb) {
     if (d.markup) for (const t of TFS) for (const s of ((d.markup[t[0]] || {}).shots || [])) { const x = await getShot(s); if (x) shots[s] = x; }
     if (d.trades) for (const t of d.trades) for (const s of (t.shots || [])) { const x = await getShot(s); if (x) shots[s] = x; }
   }
-  const out = { v: 3, saved: Date.now(), accounts: ACC, trades, journal: JR, quotes: QS, reviews: RV, profile: PROF, kbList: KB, kbFolders: KBF, circles: CIRC, ct: { conn: CT.conn, links: CT.links, last: CT.last, tz: CT.tz, auto: CT.auto, from: CT.from, accounts: CT.accounts, clientId: CT.clientId }, nb: (typeof NB !== 'undefined') ? NB : undefined, start: (typeof ST !== 'undefined') ? ST : undefined, income: (typeof INC !== 'undefined') ? INC : undefined, bal: (typeof BAL !== 'undefined') ? BAL : undefined, ui: (typeof UI !== 'undefined') ? UI : undefined, disc: (typeof DSC !== 'undefined') ? { on: DSC.on, since: DSC.since, days: DSC.days, cfg: DSC.cfg } : undefined, shots };
+  const out = { v: 3, saved: Date.now(), accounts: ACC, trades, journal: JR, quotes: QS, reviews: RV, profile: PROF, kbList: KB, kbFolders: KBF, circles: CIRC, ct: { conn: CT.conn, links: CT.links, last: CT.last, tz: CT.tz, auto: CT.auto, from: CT.from, accounts: CT.accounts, clientId: CT.clientId }, nb: (typeof NB !== 'undefined') ? NB : undefined, start: (typeof ST !== 'undefined') ? ST : undefined, income: (typeof INC !== 'undefined') ? INC : undefined, bal: (typeof BAL !== 'undefined') ? BAL : undefined, week: (typeof WK !== 'undefined') ? WK : undefined, ui: (typeof UI !== 'undefined') ? UI : undefined, disc: (typeof DSC !== 'undefined') ? { on: DSC.on, since: DSC.since, days: DSC.days, cfg: DSC.cfg } : undefined, shots };
   if (withKb) {
     out.kbFiles = {};
     for (const f of KB) {
@@ -7089,6 +7093,7 @@ async function applyBackup(d) {
     if (d.start && typeof ST !== 'undefined') { ST = d.start; localStorage.setItem(LS_ST, JSON.stringify(ST)); }
     if (d.income && typeof INC !== 'undefined') { INC = d.income; INC.ops = INC.ops || []; INC.skip = INC.skip || []; localStorage.setItem(LS_INC, JSON.stringify(INC)); }
     if (d.bal && typeof BAL !== 'undefined') { BAL = d.bal; balInit(); localStorage.setItem(LS_BAL, JSON.stringify(BAL)); }
+    if (d.week && typeof WK !== 'undefined') { WK = d.week; if (!WK.w || typeof WK.w !== 'object') WK.w = {}; localStorage.setItem(LS_WK, JSON.stringify(WK)); }
     if (d.ui && typeof UI !== 'undefined') { UI = d.ui; UI.hide = UI.hide || []; UI.dhide = UI.dhide || []; localStorage.setItem(LS_UI, JSON.stringify(UI)); if (typeof uiNavApply === 'function') uiNavApply(); }
     if (d.ct) { const keep = CT.conn; Object.assign(CT, d.ct); if (!CT.conn && keep && !('conn' in d.ct)) CT.conn = keep; saveCT(); }
     if (d.kbFiles) {
@@ -8543,7 +8548,8 @@ async function dscSubmit(kind, date) {
   let extra = {};
   if (window.BAL_READY) { try { if (kind === 'morning') balFromMorning(date); else balFromEvening(date); extra.sp = balSp(date); } catch (e) {} }
   if (kind === 'morning') { const x = dayRead(); if (x) d.day = x; const fx = dayLastFix(date); extra = Object.assign(extra, { mx: { day: d.day || null, ans, fix: fx ? fx.fix : '' } });
-    if (window.TXT_READY) { try { const pr = prSnap(); if (pr) extra.pr = pr; } catch (e) {} } }
+    if (window.TXT_READY) { try { const pr = prSnap(); if (pr) extra.pr = pr; } catch (e) {} }
+    if (window.WK_READY) { try { const we = wkExp(date); if (we) extra.mx.wexp = we.exp + (we.met ? ' · проверяю: ' + we.met : ''); const wl = wkLast(); if (wl) extra.wk = wkSnap(wl); } catch (e) {} } }
   if (kind === 'evening') { const e = dayEveRead(date); if (e) d.eve = e; else delete d.eve;
     extra = Object.assign(extra, { ex: Object.assign({ ans, wins: d.wins || [], out: dayTrades(date).filter(t => (winTag(t) || {}).out).length }, d.eve || {}) }); }
   saveDSC(); markDirty();
@@ -8599,7 +8605,8 @@ function renderDisc(force) {
       h += '<div class="card" style="margin-bottom:14px"><h2>Утренний чек-лист</h2><p class="mut" style="font-size:12px;margin:4px 0 10px">Отметь все пункты и запиши план — после этого откроется допуск.</p>' +
         dayMorningHtml(today) + dscForm('dsc_morning', cfg.morning) + '<button class="btn pri" onclick="dscSubmit(\'morning\',\'' + today + '\')">Получить допуск</button></div>';
     if (d.morning) { const fx = dayLastFix(today), x = d.day || {};
-      if (fx || x.win || x.sched) h += '<div class="card" style="margin-bottom:14px"><h2>Мой день</h2>' +
+      const wx = window.WK_READY ? wkExpHtml(today) : '';
+      if (fx || x.win || x.sched || wx) h += '<div class="card" style="margin-bottom:14px"><h2>Мой день</h2>' + (wx ? '<div style="margin-top:8px">' + wx + '</div>' : '') +
         (fx ? '<div class="dcall" style="margin-top:8px"><b>Сегодня меняю</b>' + esc(fx.fix) + '</div>' : '') +
         '<div style="font-size:13px;line-height:1.7">' + (x.mode ? '<span class="pill">' + esc(DAY_MODE[x.mode] || '') + '</span> ' : '') + (x.win ? '<span class="pill">окно ' + esc(winTxt(x.win)) + '</span>' : '') +
         (x.sched ? '<div style="margin-top:6px">' + esc(x.sched).replace(/\n/g, '<br>') + '</div>' : '') + '</div></div>'; }
@@ -8616,13 +8623,14 @@ function renderDisc(force) {
       h += '<div class="card" style="margin-bottom:14px"><h2>Разбор сегодняшнего дня</h2><p class="mut" style="font-size:12px;margin:4px 0 10px">Сделай вечером — тогда завтра утром сразу откроется чек-лист.</p>' + goalsPlanFact(today) + dscForm('dsc_evening', cfg.evening, today) + dayEveningHtml(today) + winsForm(today) +
         '<button class="btn" onclick="dscSubmit(\'evening\',\'' + today + '\')">Сохранить разбор</button></div>';
     if (window.BAL_READY && d.morning) { const nb = balRated(today); if (nb < 8) h += '<div class="dcall w" style="margin-bottom:14px"><b>Баланс · оцени сферы за сегодня</b>Оценено ' + nb + ' из 8. Можно в разборе дня или сразу в разделе. <span role="button" class="btn sm" style="margin-left:6px" onclick="go(\'bal\')">Открыть «Баланс»</span></div>'; }
+    if (window.WK_READY) h += wkRemindHtml();
     h += winsCard() + gratCard();
     const log = (d.log || []).slice().reverse();
     if (log.length) h += '<div class="card" style="margin-bottom:14px"><h2>События дня</h2>' + log.map(x => '<div style="font-size:12.5px;padding:3px 0"><span class="mut">' + new Date(x.at).toTimeString().slice(0, 5) + '</span> · ' + esc(x.t) + '</div>').join('') + '</div>';
   }
   h += '<div class="card"><h2>Команда</h2>';
   if (!dscSrv()) h += '<p class="mut" style="font-size:12.5px;margin-top:6px">Чтобы вступить в команду наставника, войди через Google: Настройки → Google Диск.</p>';
-  else if (team) h += '<p style="font-size:13px;margin:6px 0">«' + esc(team.name) + '» · наставник ' + esc(team.mentorEmail || '') + '</p><p class="mut" style="font-size:12px;margin-bottom:10px">Наставник видит статус допуска, проценты просадки, результат недели в R и число сделок, оценки сфер «Баланса», ответы повторного допуска, утренний чек-лист (режим, состояние, окно, план дня, ритуал до торговли), «Мой протокол» и вечерний разбор (ритуал, отклонения, изменение на завтра, благодарность и успехи). Сделки и суммы — нет.</p><button class="btn sm" onclick="dscLeave()">Выйти из команды</button>';
+  else if (team) h += '<p style="font-size:13px;margin:6px 0">«' + esc(team.name) + '» · наставник ' + esc(team.mentorEmail || '') + '</p><p class="mut" style="font-size:12px;margin-bottom:10px">Наставник видит статус допуска, проценты просадки, результат недели в R и число сделок, оценки сфер «Баланса», ответы повторного допуска, утренний чек-лист (режим, состояние, окно, план дня, ритуал до торговли, эксперимент недели), «Мой протокол», вечерний разбор (ритуал, отклонения, изменение на завтра, благодарность и успехи) и недельный обзор. Сделки и суммы — нет.</p><button class="btn sm" onclick="dscLeave()">Выйти из команды</button>';
   else h += '<p class="mut" style="font-size:12.5px;margin:6px 0 10px">Есть код от наставника? Вступи в команду — правила допуска будет задавать он.</p><div class="row" style="gap:6px;max-width:380px;flex-wrap:nowrap"><input id="dscCode" placeholder="Код, например K7M2QX" style="text-transform:uppercase"><button class="btn pri" onclick="dscJoin()">Вступить</button></div>';
   if (dscActive() && !team) h += '<div style="margin-top:12px"><button class="btn sm" onclick="dscEnable(false)">Выключить режим допуска</button></div>';
   h += '</div>';
@@ -8720,6 +8728,7 @@ function dayMorningHtml(date) {
   const fx = dayLastFix(date), w = dayWinGuess(date), n = 'dm' + date.replace(/-/g, '');
   const tm = (i, v) => '<input type="time" class="dtm" data-i="' + i + '" value="' + esc(v || '') + '">';
   return '<div id="dsc_day" data-dk="day@' + date + '">' +
+    (window.WK_READY ? wkExpHtml(date) : '') +
     (fx ? '<div class="dcall"><b>Вчера ты решил изменить</b>' + esc(fx.fix) + '</div>' : '') +
     '<div class="dblk" style="border-top:0;padding-top:0;margin-top:0"><h3>Режим дня</h3><div class="dh">«Наблюдаю» и «Отдыхаю» — нормальный выбор, а не провал.</div>' +
       dSeg('mode', [['trade', 'Торгую'], ['watch', 'Наблюдаю'], ['rest', 'Отдыхаю']], n + 'mode', '', 'trade') + '</div>' +
@@ -8781,7 +8790,9 @@ function dayEveningHtml(date) {
   }
   return '<div id="dsc_eve_' + date + '" data-dk="eve@' + date + '">' + facts +
     (tr.length ? '<div class="dblk"><h3>Ритуал после торговли</h3><div class="dh">Да / Нет / Н/П.</div>' +
+      '<div class="dyn"><div>Записи по факту<small>Сделки внесены без приукрашивания</small></div>' + dSeg('rec', DAY_YN, n + 'rec') + '</div>' +
       '<div class="dyn"><div>Терминал закрыт вовремя' + (outs.length ? '<small>' + outs.length + ' ' + plural(outs.length, ['вход', 'входа', 'входов']) + ' вне окна</small>' : '') + '</div>' + dSeg('term', DAY_YN, n + 'term') + '</div>' +
+      '<div class="dyn"><div>Один вывод<small>Записал главный вывод дня</small></div>' + dSeg('one', DAY_YN, n + 'one') + '</div>' +
       '<div class="dyn"><div>Переключился на жизнь вне рынка</div>' + dSeg('sw', DAY_YN, n + 'sw') + '</div></div>' : '') +
     '<div class="dblk"><h3>Отклонение · только если было</h3><div class="dh">Причина — из списка, чтобы потом считать. Изменение на завтра покажется утром первым.</div>' +
       dSeg('why', DAY_WHY, n + 'why', 'dchips') +
@@ -8794,7 +8805,8 @@ function dayEveningHtml(date) {
 function dayEveRead(date) {
   const box = $('#dsc_eve_' + date); if (!box) return null;
   const x = {}, term = dVal(box, 'term'), sw = dVal(box, 'sw'), why = dVal(box, 'why'), fix = dVal(box, 'fix'), good = dVal(box, 'good');
-  if (term || sw) x.rit = Object.assign({}, term ? { term } : {}, sw ? { sw } : {});
+  const rec = dVal(box, 'rec'), one = dVal(box, 'one');
+  if (term || sw || rec || one) x.rit = Object.assign({}, rec ? { rec } : {}, term ? { term } : {}, one ? { one } : {}, sw ? { sw } : {});
   if (why || fix) x.dev = Object.assign({}, why ? { why } : {}, fix ? { fix: fix.slice(0, 500) } : {});
   const g = [0, 1, 2].map(j => dVal(box, 'g' + j)).filter(Boolean).map(s => s.slice(0, 300)); if (g.length) x.grat = g;
   if (good) x.good = good.slice(0, 300);
@@ -8833,6 +8845,7 @@ function teamDayHtml(d, p, date) {
       (x.emo ? '<span class="pill' + (['Спешка', 'Страх', 'Усталость', 'Раздражение'].includes(x.emo) ? ' w' : '') + '">' + esc(x.emo) + '</span>' : '') + '</div>' +
       (warn && x.mode === 'trade' ? '<div class="warn">Состояние ниже нормы, но выбран режим «Торгую».</div>' : '') +
       (x.rb ? '<div><span class="mut">Ритуал до торговли:</span> ' + [['st', 'состояние'], ['pl', 'план и отмена'], ['lm', 'лимиты и окно']].filter(k => x.rb[k[0]]).map(k => k[1] + ' <span class="' + (x.rb[k[0]] === 'Да' ? 'up' : x.rb[k[0]] === 'Нет' ? 'dn' : 'mut') + '">' + esc(x.rb[k[0]]) + '</span>').join(' · ') + '</div>' : '') +
+      (mx.wexp ? '<div><span class="mut">Эксперимент недели:</span> ' + esc(mx.wexp) + '</div>' : '') +
       (mx.fix ? '<div><span class="mut">Вчера решил изменить:</span> ' + esc(mx.fix) + '</div>' : '') +
       (x.sched ? '<div><span class="mut">План вне рынка:</span><br>' + esc(x.sched).replace(/\n/g, '<br>') + '</div>' : '') +
       (mx.ans || []).map(q => '<div><span class="mut">' + esc(q.q.replace(/:\s*$/, '')) + (q.a === '✓' ? '' : ':') + '</span> ' + (q.a === '✓' ? '<span class="up">✓</span>' : q.a ? esc(q.a) : '<span class="mut">—</span>') + '</div>').join('');
@@ -8841,7 +8854,7 @@ function teamDayHtml(d, p, date) {
     const e = ev.x;
     h += '<h4>Разбор ' + ev.when + (e.out ? ' · <span class="warn">' + e.out + ' ' + plural(e.out, ['вход', 'входа', 'входов']) + ' вне окна</span>' : '') + '</h4>' +
       (e.ans || []).map(q => '<div><span class="mut">' + esc(q.q.replace(/:\s*$/, '')) + (q.a === '✓' ? '' : ':') + '</span> ' + (q.a === '✓' ? '<span class="up">✓</span>' : q.a ? esc(q.a) : '<span class="mut">—</span>') + '</div>').join('') +
-      (e.rit ? '<div>' + (e.rit.term ? '<span class="mut">Терминал закрыт вовремя:</span> <span class="' + (e.rit.term === 'Да' ? 'up' : e.rit.term === 'Нет' ? 'dn' : 'mut') + '">' + esc(e.rit.term) + '</span> ' : '') + (e.rit.sw ? '· <span class="mut">Переключился:</span> <span class="' + (e.rit.sw === 'Да' ? 'up' : e.rit.sw === 'Нет' ? 'dn' : 'mut') + '">' + esc(e.rit.sw) + '</span>' : '') + '</div>' : '') +
+      (e.rit ? '<div><span class="mut">Ритуал после:</span> ' + [['rec', 'записи по факту'], ['term', 'терминал закрыт вовремя'], ['one', 'один вывод'], ['sw', 'переключился']].filter(k => e.rit[k[0]]).map(k => k[1] + ' <span class="' + (e.rit[k[0]] === 'Да' ? 'up' : e.rit[k[0]] === 'Нет' ? 'dn' : 'mut') + '">' + esc(e.rit[k[0]]) + '</span>').join(' · ') + '</div>' : '') +
       (e.dev && e.dev.why ? '<div><span class="mut">Причина отклонения:</span> <span class="pill w">' + esc(e.dev.why) + '</span></div>' : '') +
       (e.dev && e.dev.fix ? '<div><span class="mut">Изменение на завтра:</span> ' + esc(e.dev.fix) + '</div>' : '') +
       ((e.grat || []).length ? '<div>' + e.grat.map(g => '♡ ' + esc(g)).join('<br>') + '</div>' : '') +
@@ -9026,7 +9039,7 @@ async function renderTeam(refresh) {
       '<div><span class="mut">Разбор накануне</span><b class="' + (p.evening ? 'up' : 'mut') + '">' + (p.evening ? '✓' : '—') + '</b></div>' +
       accs.map(a => '<div><span class="mut">' + esc(a.name) + '</span><b class="' + (a.stop || a.wk || a.mt ? 'dn' : a.pct < 0 ? 'warn' : 'up') + '">' + (a.pct > 0 ? '+' : '') + nf(a.pct, 2) + '%</b><span class="mut" style="font-size:11px">лимит −' + nf(a.lim, 1) + '% · ' + a.trades + (a.tm ? ' из ' + a.tm : '') + ' сд.' + (a.stop2 ? ' · стоп до завтра' : a.stop ? ' · стоп' : '') + (a.mt ? ' · лимит сделок' : '') + '</span>' +
         (a.wr != null ? '<span class="' + (a.wk ? 'dn' : 'mut') + '" style="font-size:11px;display:block">неделя ' + rTxt(+a.wr || 0) + (a.wl ? ' из −' + nf(a.wl, 1) + 'R' : '') + (a.wk ? ' · стоп до понедельника' : '') + '</span>' : '') + '</div>').join('') + '</div>' +
-      teamDayHtml(d, p, TB.date) + (window.BAL_READY && d.sp ? balTeamHtml(d.sp) : '') + (window.TXT_READY && (d.pr || p.pr) ? prTeamHtml(d.pr || p.pr) : '') +
+      teamDayHtml(d, p, TB.date) + (window.BAL_READY && d.sp ? balTeamHtml(d.sp) : '') + (window.TXT_READY && (d.pr || p.pr) ? prTeamHtml(d.pr || p.pr) : '') + (window.WK_READY && (d.wk || p.wk) ? wkTeamHtml(d.wk || p.wk) : '') +
       ((d.re || []).length ? '<div class="teamre"><b style="font-size:12.5px">Повторный допуск: ' + d.re.length + '</b>' + d.re.map(x => '<div class="mut" style="font-size:11.5px;margin-top:6px">' + new Date(x.at).toTimeString().slice(0, 5) + ' · ' + esc((d.accs && d.accs[x.acc] && d.accs[x.acc].name) || '') + '</div>' + (x.ans || []).map(q => '<div style="font-size:12.5px;margin:2px 0"><span class="mut">' + esc(q.q.replace(/:\s*$/, '')) + ':</span> ' + esc(q.a) + '</div>').join('')).join('') + '</div>' : '') +
       '<div style="text-align:right;margin-top:6px"><button class="btn sm" style="color:var(--dn)" onclick="teamKick(\'' + r.sub + '\',\'' + esc(r.email) + '\')">Удалить из команды</button></div></div>';
   }).join('') : '<div class="card mut" style="margin-bottom:10px">Пока никого. Отправь трейдерам код — они вводят его в «Допуск дня → Команда».</div>';
@@ -10215,9 +10228,9 @@ if (typeof currentPage !== 'undefined') { if (currentPage === 'bal') renderBal()
 
 var TXT_SC = [["Вечер до дня / обзор недели","Сверяюсь с недельными целями. Выбираю 1–2 сферы и по одному небольшому действию; оставляю место для сна, семьи и свободного времени.","Планирую все сферы сразу, забиваю день задачами; считаю, что отдых можно отменить ради рынка.","Оставляю одну обязательную задачу, один блок заботы о себе или близких и запас времени. Остальное переношу без самообвинения.","«Баланс» → план недели и колесо: фокус — на одном поддерживающем шаге, а не на длинном списке. Реалистичный план снижает спешку и сохраняет жизнь вне графика."],["Утро · состояние и план дня","Отмечаю сон, энергию, стресс. Формулирую одну процессную цель торговли, одну личную задачу и время отдыха/семьи. Расписываю блоки в «Плане дня вне рынка».","Не проверяю состояние, ставлю цель «обязательно заработать», не указываю время завершения и не оставляю пауз.","Снижаю нагрузку до минимума; если самочувствие или концентрация не соответствуют моим заранее заданным критериям, выбираю наблюдение или день без торговли.","«Допуск дня» → утро: режим, состояние, личное окно и план дня вне рынка. Цель по процессу помогает не связывать самооценку и семейные планы с дневным P&L."],["Финансы · до сессии","Заглядываю в «Финансы»: распределение капитала, свои лимиты и реальные пополнения/выводы. Ничего не меняю из-за эмоций одного дня.","Игнорирую план; после убытка решаю перевести личные или резервные деньги, увеличить лимит либо «отбить» потери.","Если финансовая ясность потеряна, не принимаю импульсивных решений и не использую личный резерв для компенсации торгового результата; перенос решения — повод вернуться к плану спокойно.","«Финансы» и «Старт → Риск и стоп» — контроль капитала и денежных потоков, а не дневная цель дохода. Доли и лимиты задаёшь только ты, Дневник их не назначает."],["Подготовка · до личного окна","Провожу короткий ритуал: календарь, контекст, условия своего сетапа, условие отмены и собственные лимиты. Заранее понимаю, когда закрою терминал.","Открываю графики без плана, ищу сигнал в каждом движении и продлеваю торговое окно «ещё на пять минут».","Сокращаю подготовку до главных пунктов или не торгую, если не могу ясно назвать свой план и условие отмены.","«Допуск дня» → утро → «Ритуал до торговли» и кнопка «Мой протокол». Подготовка ограничивает импульсивность, а не гарантирует результат."],["Торговое окно · например 08:00–11:00","Работаю только по собственному плану и в своих часах. Оцениваю исполнение, а не обязанность совершить сделку; соблюдаю свои лимиты.","Вхожу из скуки или желания вернуть убыток, увеличиваю число попыток и торгую за пределами назначенного окна.","Если замечаю у себя ранний признак потери дисциплины, следую заранее записанному правилу паузы/остановки. Не пытаюсь «спасти день» сделками.","Окно задаёшь утром в «Допуске дня»; 08:00–11:00 — лишь пример. Риск, недельный предел и число сделок — твои настройки в «Старте». Дневник сам отметит сделки вне окна и закроет допуск по твоим лимитам."],["Если появилась ошибка, убыток или сильная эмоция","Делаю паузу, фиксирую факт и проверяю, не нарушил ли своё правило. Отделяю исход одной сделки от качества решения.","Скрываю или оправдываю нарушение, сразу вхожу снова, обвиняю себя или рынок, переношу раздражение в общение с близкими.","Перехожу к заранее выбранному плану восстановления: завершить сессию, пройтись, поесть, попросить пространство или поддержку; сложный день не нужно «отрабатывать».","Сделка — в «Сделках», вывод — в разборе дня, причина — в блоке «Отклонение». План восстановления — в «Моём протоколе». Пауза защищает капитал и помогает не переносить стресс на дом."],["После рынка · закрытие блока","Сделки подтягиваются из cTrader; отмечаю, следовал ли плану, и закрываю платформу в своё время. В «Финансы» записываю только реальные движения денег.","Оставляю терминал открытым, снова анализирую каждый тик, пропускаю записи или смешиваю торговый результат с балансом личных денег.","Заполняю только факт сделки и одно наблюдение; подробный разбор переношу на выбранное время. Затем действительно переключаюсь.","«Допуск дня» → разбор: ритуал после торговли и одно изменение на завтра. Отчётность помогает учиться, но не должна занимать весь день."],["День вне рынка · движение, дела, семья, досуг","Перехожу к запланированному: прогулка или отдых, рабочие/личные дела, контакт с близкими и выбранный досуг. Не проверяю рынок автоматически.","Отменяю обещания семье ради графика, пропускаю перерывы и откладываю отдых до неопределённого момента «когда начну стабильно зарабатывать».","Сохраняю хотя бы один небольшой восстанавливающий блок и одну важную связь/обязанность; остальные пункты пересматриваю по силам.","«Баланс»: восемь сфер — здоровье, энергия, эмоции, отношения, отдых, развитие, дисциплина, финансы. Шаг дня выбираешь по одной сфере; пропуск сферы — не провал."],["Вечер · итог и благодарность","Записываю 1–3 благодарности, один хороший момент вне рынка и один короткий вывод о процессе. Отмечаю, что переношу на завтра.","Подвожу итоги только по деньгам, обесцениваю день при убытке, продолжаю смотреть графики вместо отдыха и сна.","Если сил мало — одна строка благодарности или отметка, что день завершён. Не превращаю рефлексию в ещё один обязательный отчёт.","«Допуск дня» → разбор → «Благодарность»; записи собираются в копилку. Благодарность не отменяет анализ рисков и финансовый учёт."],["Раз в неделю · пересмотр","Смотрю на торговый процесс, финансовые операции, колесо баланса и выполненные шаги. Выбираю одно изменение на следующую неделю.","Меняю торговую систему и лимиты после каждого результата; считаю одну плохую неделю доказательством личной несостоятельности.","Если неделя тяжёлая, уменьшаю объём плана, сохраняю базовые границы и обсуждаю важные решения не в момент сильной эмоции.","«Аналитика», «Финансы» и «Баланс» показывают результат, дисциплину и самочувствие отдельно. Они не ставят диагноз, не обещают доходность и не определяют ценность дня."]];
 var TXT_RB = [["Состояние и внимание","Замечаю своё состояние и сверяюсь со своими критериями готовности.","Да — оценил состояние, внимания хватает для моего плана.","Утро → «Состояние» и «Ритуал до торговли»","Помогает заметить спешку или усталость до решения торговать."],["План, сетап и отмена","Могу коротко назвать контекст, условия входа и условие отказа.","Да — сценарий и отмена записаны; нет условий — нет сделки.","Утро → «Ритуал до торговли», чек-лист","Снижает вероятность импульсивного решения; исход не гарантирует."],["Лимиты и окно","Сверяю свои лимиты и личное время.","Да — пределы и окончание окна проверены.","Утро → «Личное окно» и «Ритуал до торговли»","Не подменяет финансовый план и не задаёт за меня суммы и риск."]];
-var TXT_RA = [["Записи по факту","Сделки внесены без приукрашивания; денежный P&L сверяю с брокером отдельно.","Да — обе сделки в Дневнике, результат зафиксирован.","Сделки cTrader подтягиваются сами, ручные — в «Сделках»","Опора для анализа, а не память и эмоции."],["Исполнение и отклонения","Отмечаю, следовал ли своему плану и где отклонился.","Да — проверил входы, записал одно отклонение.","Разбор → «Отклонение · только если было»","Отделяет качество процесса от прибыли и убытка."],["Терминал закрыт","Сверяю закрытие со своим временем окончания.","Да — терминал закрыт по личному расписанию.","Разбор → «Ритуал после торговли» → «Терминал закрыт вовремя»","Защищает границу между работой и отдыхом."],["Один вывод и переключение","Записываю один вывод и перехожу к отдыху, семье или личному плану.","Да — вывод внесён, дальше прогулка и семейный вечер.","Разбор → «Переключился на жизнь вне рынка» и «Одно изменение на завтра»","Снижает риск торговать мысленно весь оставшийся день."]];
+var TXT_RA = [["Записи по факту","Сделки внесены без приукрашивания; денежный P&L сверяю с брокером отдельно.","Да — обе сделки в Дневнике, результат зафиксирован.","Разбор → «Ритуал после торговли» → «Записи по факту»","Опора для анализа, а не память и эмоции."],["Исполнение и отклонения","Отмечаю, следовал ли своему плану и где отклонился.","Да — проверил входы, записал одно отклонение.","Разбор → «Отклонение · только если было»","Отделяет качество процесса от прибыли и убытка."],["Терминал закрыт","Сверяю закрытие со своим временем окончания.","Да — терминал закрыт по личному расписанию.","Разбор → «Ритуал после торговли» → «Терминал закрыт вовремя»","Защищает границу между работой и отдыхом."],["Один вывод и переключение","Записываю один вывод и перехожу к отдыху, семье или личному плану.","Да — вывод внесён, дальше прогулка и семейный вечер.","Разбор → «Один вывод» и «Переключился на жизнь вне рынка»","Снижает риск торговать мысленно весь оставшийся день."]];
 var TXT_SPH = [["Здоровье и сон","Подготовить обычный завтрак и воду.","Подготовил еду и отметил самочувствие.","06:45 · утро","Да — спокойно позавтракал."],["Энергия и движение","Сделать паузу от экрана.","Вышел на короткую прогулку.","11:30 · после окна","Да — сделал паузу, вернулся к делам."],["Эмоциональное состояние","Назвать состояние и сделать паузу.","Перед решением записал одно слово о состоянии.","Перед торговым окном","Да — заметил спешку, не действовал на автомате."],["Семья и отношения","Согласовать время вместе.","Договорился о семейном вечере без графиков.","17:30 · вечер","Да — провели время вместе."],["Отдых и восстановление","Завершить работу в назначенное время.","Закрыл терминал и выбрал занятие вне экрана.","После своего окна","Да — переключился на отдых."],["Развитие и обучение","Записать один применимый вывод.","Прочитал короткий материал и отметил одну идею.","13:00 · личный блок","Да — сохранил идею на неделю."],["Торговая дисциплина","Сверить план и закончить торговлю по своему времени.","Проверил, соблюдал ли границу окна.","В конце сессии","Да — окно соблюдено; результат сделки отдельно."],["Финансовая устойчивость","Проверить план при реальном финансовом решении.","На неделе сверил план; переводов сегодня не было.","Раз в неделю / по событию","Частично — движения денег не было, ничего не записывал."]];
-var TXT_HOW = [["«Старт» и «Финансы» — сначала","Пройди «Старт»: три кошелька, риск на сделку, недельный предел в R и число сделок в день. В «Финансах» поставь цель и капитал. Значения по умолчанию — только подсказка: суммы и риск задаёшь ты."],["Утро в «Допуске дня»","Режим дня (Торгую / Наблюдаю / Отдыхаю), состояние, личное окно и план дня вне рынка. Если торгуешь — ритуал до торговли и чек-лист. «Наблюдаю» и «Отдыхаю» — нормальный выбор, а не провал."],["Расписание по времени","В «Плане дня вне рынка» пиши по строке на блок: «07:00 — завтрак», «13:30 — прогулка», «19:00 — семья». В день отдыха окно не нужно. Хороший и тяжёлый день разобраны в статье «Сценарии дня»."],["Ритуалы до и после торговли","Утром три отметки до окна, вечером — после: Да / Нет / Н/П. Не торговал — пропусти. Примеры — в статье «Ритуалы до и после торговли»."],["Сферы: неделя → шаг дня → оценка","В «Балансе» задай фокус и план недели. Утром выбери шаг по одной сфере, вечером отметь, сделан ли он, и оцени восемь сфер. Колесо недели — среднее дневных оценок. Не знаешь, с чего начать, — открой банк из 80 идей."],["После окна торговли","Сделки cTrader подтянутся сами, ручные внеси в «Сделки». Заполни разбор и закрой платформу в своё время. Пополнения и выводы — в «Финансы», только по факту."],["Завершить день благодарностью","В разборе запиши 1–3 благодарности и хороший момент вне рынка. Они собираются в копилку благодарностей. Семью, отдых и другие сферы планируй по силам, без обязательного отчёта."],["Раз в неделю","Колесо в «Балансе», результат в R в «Аналитике», цель в «Финансах». Это разные срезы: результат, дисциплина и самочувствие не сливаются в один балл."],["Границы и отклонения","Сделки вне личного окна Дневник отметит сам. Если отклонился — в разборе выбери причину и запиши одно изменение на завтра: утром оно покажется первым. План восстановления — в «Моём протоколе»."]];
+var TXT_HOW = [["«Старт» и «Финансы» — сначала","Пройди «Старт»: три кошелька, риск на сделку, недельный предел в R и число сделок в день. В «Финансах» поставь цель и капитал. Значения по умолчанию — только подсказка: суммы и риск задаёшь ты."],["Утро в «Допуске дня»","Режим дня (Торгую / Наблюдаю / Отдыхаю), состояние, личное окно и план дня вне рынка. Если торгуешь — ритуал до торговли и чек-лист. «Наблюдаю» и «Отдыхаю» — нормальный выбор, а не провал."],["Расписание по времени","В «Плане дня вне рынка» пиши по строке на блок: «07:00 — завтрак», «13:30 — прогулка», «19:00 — семья». В день отдыха окно не нужно. Хороший и тяжёлый день разобраны в статье «Сценарии дня»."],["Ритуалы до и после торговли","Утром три отметки до окна, вечером — после: Да / Нет / Н/П. Не торговал — пропусти. Примеры — в статье «Ритуалы до и после торговли»."],["Сферы: неделя → шаг дня → оценка","В «Балансе» задай фокус и план недели. Утром выбери шаг по одной сфере, вечером отметь, сделан ли он, и оцени восемь сфер. Колесо недели — среднее дневных оценок. Не знаешь, с чего начать, — открой банк из 80 идей."],["После окна торговли","Сделки cTrader подтянутся сами, ручные внеси в «Сделки». Заполни разбор и закрой платформу в своё время. Пополнения и выводы — в «Финансы», только по факту."],["Завершить день благодарностью","В разборе запиши 1–3 благодарности и хороший момент вне рынка. Они собираются в копилку благодарностей. Семью, отдых и другие сферы планируй по силам, без обязательного отчёта."],["Раз в неделю","В разделе «Неделя» — факты недели, выводы и один эксперимент на следующую; Дневник напомнит в выходные и в понедельник. Колесо — в «Балансе», результат в R — в «Аналитике», цель — в «Финансах». Это разные срезы: результат, дисциплина и самочувствие не сливаются в один балл."],["Границы и отклонения","Сделки вне личного окна Дневник отметит сам. Если отклонился — в разборе выбери причину и запиши одно изменение на завтра: утром оно покажется первым. План восстановления — в «Моём протоколе»."]];
 var TXT_MET = [["R и результат в R","1R — сумма, которой ты рискуешь в сделке. Результат в R считается из входа, стопа и выхода: если стоп указан неверно, R тоже будет неверным."],["Win rate и Profit factor","Описывают прошлые сделки за выбранный период. Сами по себе не доказывают, что у стратегии есть преимущество."],["Просадка","Считается по порядку сделок во времени. Дневник сортирует сделки по дате сам; если вносишь сделки вручную задним числом, проверь даты."],["Неделя в R и лимит сделок","Неделя считается с понедельника. Достиг своего недельного предела — допуск закрыт до понедельника; достиг числа сделок за день — до завтра. Пределы твои, из «Старта»."],["Колесо и оценки сфер","Оценки 0–10 — твоё самонаблюдение, а не объективная мера и не диагноз. Колесо недели — среднее дневных оценок; дни без оценки не считаются нулём."],["Окно торговли","Сделка вне окна — по времени входа. Если окно на дату не задано ни утром, ни в «Старте», отметки нет (Н/П). В дни «Наблюдаю» и «Отдыхаю» любая сделка — вне окна."],["Баланс и время","Личные цели, семья и отдых — такие же планируемые блоки, как торговля. Пример окна 08:00–11:00 — только демонстрация, а не сигнал торговать."],["Успех","Не сведён в один балл: результат торговли, качество процесса и благополучие показаны отдельно, чтобы одно не подменяло другое."]];
 var PR_F = ["Правило дневного риска","Условие, при котором я не начинаю торговый блок","Мой лимит внимания / число попыток","Что считаю нарушением плана","Что делаю после нарушения или сильной эмоции","Мой ритуал до торгового блока","Мой ритуал завершения торгового блока","Как защищаю сон и восстановление","План восстановления · сигнал → действие → когда пересмотрю готовность"];
 var PR_PH = ["Риск 0,3% на сделку, стоп дня −2%","Сон меньше 6 ч или стресс 4–5 из 5","Не больше 3 сделок в день","Вход без паспорта сделки; вход вне окна","Закрываю терминал, 10 минут прогулки, запись в разбор","Календарь → разметка D1→H4→H1 → условие отмены","Сделки внесены, терминал закрыт, один вывод","Экраны до 23:00, без графиков после 20:00","2 дня подряд стоп → 2 дня наблюдаю → пересмотр в выходной"];
@@ -10386,6 +10399,174 @@ table.tx-dt.tx-in td{padding:4px}table.tx-dt input{width:100%;min-width:150px}
 })();
 var TXT_READY = true;
 if (typeof currentPage !== 'undefined') { if (currentPage === 'kb') renderKB(); else if (currentPage === 'start') renderStart(); else if (currentPage === 'disc' && typeof renderDisc === 'function') { try { renderDisc(); } catch (e) {} } }
+
+/* ===== v59: «Неделя» — недельный обзор по листу Excel «Матрёшка»: факты собирает Дневник, руками — выводы и один эксперимент =====
+   fxj.week.v1: WK.w[понедельник] = { int, got, work, hind, es, el, nint, nexp, nmet, ntb, nfam, at — заполнен }.
+   Эксперимент недели W — это nexp из обзора недели W−7; показывается утром в «Допуске дня». Цели по сферам — из плана «Баланса».
+   Наставнику: mx.wexp (эксперимент в утре) и поле дня wk (wkSnap). Всё через var/function — модуль грузится последним. */
+var LS_WK = 'fxj.week.v1', WK_SEL = '', wkPushT = null;
+var WK = (function () { try { return JSON.parse(localStorage.getItem(LS_WK)) || {}; } catch (e) { return {}; } })();
+if (!WK.w || typeof WK.w !== 'object') WK.w = {};
+function saveWK() { localStorage.setItem(LS_WK, JSON.stringify(WK)); if (typeof markDirty === 'function') markDirty(); }
+var WK_ES = [['ok', 'Сработал'], ['part', 'Частично'], ['no', 'Не сработал'], ['skip', 'Не проверял']];
+var WK_MET = ['Входы вне окна', 'Сон и спешка', 'Результат в R', 'Ритуалы', 'Сфера «Баланса»'];
+function wkRec(mon) { return WK.w[mon] || {}; }
+function wkEdit(mon) { return WK.w[mon] = WK.w[mon] || {}; }
+function wkDow(date) { return (new Date(date + 'T12:00:00Z').getUTCDay() + 6) % 7; }   // 0 — понедельник
+/* какую неделю разбирать сейчас: в сб–вс — текущую, в понедельник — прошедшую, в другие дни — текущую */
+function wkTarget() { const t = dscToday(), m = balMon(t); return wkDow(t) === 0 ? balAdd(m, -7) : m; }
+/* нужно ли напомнить: сб, вс — текущая неделя; пн — прошедшая; пока обзор не заполнен */
+function wkDue() { const t = dscToday(), d = wkDow(t), m = balMon(t); const mon = d >= 5 ? m : d === 0 ? balAdd(m, -7) : ''; return mon && !wkRec(mon).at ? mon : ''; }
+function wkExp(date) { const p = wkRec(balAdd(balMon(date), -7)); return p.nexp ? { exp: p.nexp, met: p.nmet || '' } : null; }
+function wkInt(mon) { const r = wkRec(mon); return r.int != null ? r.int : (wkRec(balAdd(mon, -7)).nint || ''); }
+function wkRange(mon) { const a = new Date(mon + 'T12:00:00Z'), b = new Date(balAdd(mon, 6) + 'T12:00:00Z'), M = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+  return a.getUTCMonth() === b.getUTCMonth() ? a.getUTCDate() + '–' + b.getUTCDate() + ' ' + M[b.getUTCMonth()] : a.getUTCDate() + ' ' + M[a.getUTCMonth()] + ' – ' + b.getUTCDate() + ' ' + M[b.getUTCMonth()]; }
+function wkShort(mon) { return mon.slice(8, 10) + '.' + mon.slice(5, 7) + ' – ' + balAdd(mon, 6).slice(8, 10) + '.' + balAdd(mon, 6).slice(5, 7); }
+/* факты недели: только из того, что уже есть в Дневнике */
+function wkFacts(mon) {
+  const end = balAdd(mon, 6), today = dscToday(), f = { r: 0, n: 0, out: 0, outR: 0, mo: 0, ev: 0, re: 0, days: 0, mode: { trade: 0, watch: 0, rest: 0 }, why: {}, sl: [], en: [], st: [], rb: [0, 0], ra: [0, 0], grat: 0, fd: 0, fn: 0 };
+  try {
+    liveAccs().forEach(a => accTrades(a.id).forEach(t => { const k = dOnly(t.openTime || t.closeTime); if (k < mon || k > end) return;
+      const v = R(t); f.n++; if (v !== null && isFinite(v)) f.r += v; const g = DAY_READY ? winTag(t) : null; if (g && g.out) { f.out++; if (v !== null && isFinite(v)) f.outR += v; } }));
+  } catch (e) {}
+  for (let i = 0; i < 7; i++) {
+    const k = balAdd(mon, i); if (k > today) break; f.days++;
+    const d = (DSC.days || {})[k] || {}, x = d.day || {}, e = d.eve || {};
+    if (d.morning) f.mo++; if (d.evening) f.ev++; f.re += (d.re || []).length;
+    if (d.morning && f.mode[x.mode || 'trade'] != null) f.mode[x.mode || 'trade']++;
+    if (x.sleep) f.sl.push(+x.sleep); if (x.en) f.en.push(+x.en); if (x.st) f.st.push(+x.st);
+    if (e.dev && e.dev.why) f.why[e.dev.why] = (f.why[e.dev.why] || 0) + 1;
+    Object.values(x.rb || {}).forEach(v => { if (v === 'Да') f.rb[0]++; if (v === 'Да' || v === 'Нет') f.rb[1]++; });
+    Object.values(e.rit || {}).forEach(v => { if (v === 'Да') f.ra[0]++; if (v === 'Да' || v === 'Нет') f.ra[1]++; });
+    if ((e.grat || []).length) f.grat++;
+    const b = (BAL.days || {})[k] || {};
+    if (BAL.plan && BAL.plan.focus >= 0 && b.i === BAL.plan.focus && b.step) { f.fn++; if (b.done === 'Да') f.fd++; }
+  }
+  const avg = a => a.length ? a.reduce((s, v) => s + v, 0) / a.length : 0;
+  f.slA = avg(f.sl); f.enA = avg(f.en); f.stA = avg(f.st);
+  const w = balWeekAvg(mon), got = w.avg.map((v, i) => [v, i]).filter(x => x[0] > 0);
+  f.bal = got.length ? avg(got.map(x => x[0])) : 0; f.low = got.length ? got.sort((a, b) => a[0] - b[0])[0] : null;
+  f.wl = dscLims().wk;
+  return f;
+}
+function wkFactsHtml(mon) {
+  const f = wkFacts(mon), pc = a => a[1] ? Math.round(a[0] / a[1] * 100) + '%' : '—', why = Object.keys(f.why).sort((a, b) => f.why[b] - f.why[a]);
+  const fo = BAL.plan && BAL.plan.focus >= 0 ? BAL_S[BAL.plan.focus] : null;
+  const row = (l, v) => '<div class="wk-row"><span>' + l + '</span><b>' + v + '</b></div>';
+  return '<div class="card" style="margin-bottom:14px"><div class="dl-h"><h2 style="margin:0">Факты недели</h2><span class="mut" style="font-size:12px">Дневник собрал сам' + (f.days < 7 ? ' · прошло ' + f.days + ' из 7 дней' : '') + '</span></div>' +
+    '<div class="kpis wk-k4" style="margin:12px 0 0">' +
+    '<div class="kpi"><div class="k">Результат</div><div class="v ' + cls(f.r) + '">' + (f.n ? rTxt(f.r) : '—') + '</div><div class="x">' + f.n + ' ' + plural(f.n, ['сделка', 'сделки', 'сделок']) + (f.wl ? ' · предел −' + stRp(f.wl) + 'R' : '') + '</div></div>' +
+    '<div class="kpi"><div class="k">В окне</div><div class="v">' + (f.n ? (f.n - f.out) + ' из ' + f.n : '—') + '</div><div class="x">' + (f.out ? f.out + ' ' + plural(f.out, ['вход', 'входа', 'входов']) + ' вне окна · ' + rTxt(f.outR) : 'входов вне окна нет') + '</div></div>' +
+    '<div class="kpi"><div class="k">Допуск</div><div class="v">' + f.mo + ' из ' + f.days + '</div><div class="x">утро ' + f.mo + ' · разбор ' + f.ev + ' · повторных допусков ' + f.re + '</div></div>' +
+    '<div class="kpi"><div class="k">Баланс</div><div class="v">' + (f.bal ? nf(f.bal, 1) : '—') + '</div><div class="x">' + (f.low ? 'ниже всего «' + BAL_S[f.low[1]][1] + '» ' + nf(f.low[0], 1) : 'сферы не оценены') + '</div></div></div>' +
+    '<div class="wk-g2" style="margin-top:12px"><div>' +
+    row('Причины отклонений', why.length ? why.map(k => esc(k) + ' ×' + f.why[k]).join(' · ') : 'не было') +
+    row('Состояние (среднее)', f.sl.length || f.en.length || f.st.length ? [f.sl.length ? 'сон ' + nf(f.slA, 1) + ' ч' : '', f.en.length ? 'энергия ' + nf(f.enA, 1) : '', f.st.length ? 'стресс ' + nf(f.stA, 1) : ''].filter(Boolean).join(' · ') : '—') +
+    row('Режим дней', 'Торгую ' + f.mode.trade + ' · Наблюдаю ' + f.mode.watch + ' · Отдыхаю ' + f.mode.rest) + '</div><div>' +
+    row('Шаг фокус-сферы' + (fo ? ' «' + fo[1] + '»' : ''), fo ? (f.fn ? 'сделан ' + f.fd + ' из ' + f.fn : 'шагов не было') : 'фокус не выбран') +
+    row('Ритуал до / после', '«Да» в ' + pc(f.rb) + ' / ' + pc(f.ra) + ' отметок') +
+    row('Благодарности', f.grat + ' ' + plural(f.grat, ['день', 'дня', 'дней']) + ' из ' + f.days) + '</div></div></div>';
+}
+function wkIn(mon, k, ph, v) { return '<input data-wk="' + k + '" data-wm="' + mon + '" value="' + esc(v != null ? v : (wkRec(mon)[k] || '')) + '" placeholder="' + esc(ph) + '">'; }
+function wkTa(mon, k, ph) { return '<textarea data-wk="' + k + '" data-wm="' + mon + '" rows="2" placeholder="' + esc(ph) + '">' + esc(wkRec(mon)[k] || '') + '</textarea>'; }
+function wkF(l, inner, auto) { return '<div class="wk-f"><label>' + l + '</label>' + inner + (auto ? '<div class="auto">' + auto + '</div>' : '') + '</div>'; }
+function renderWeek() {
+  const box = $('#wkBody'); if (!box) return;
+  const cur = balMon(dscToday()), mon = WK_SEL || wkTarget(), r = wkRec(mon), ex = wkExp(mon), p = BAL.plan || { rows: [] };
+  const prevInt = wkRec(balAdd(mon, -7)).nint, tb = r.ntb != null ? r.ntb : ((typeof ST !== 'undefined' && ST.window) || '');
+  $('#wkSub').textContent = 'Недельный обзор · ' + (r.at ? 'заполнен ' + dt(new Date(r.at).toISOString()) : mon === wkDue() ? 'время обзора' : 'не заполнен');
+  let h = '<div class="wk-nav"><button class="btn sm" onclick="wkGo(-7)">←</button><b>' + wkRange(mon) + '</b>' + (mon < cur ? '<button class="btn sm" onclick="wkGo(7)">→</button>' : '') +
+    '<span class="mut" style="font-size:12.5px">' + (mon === cur ? 'эта неделя' : mon === balAdd(cur, -7) ? 'прошлая неделя' : '') + (r.at ? ' · ✓ обзор заполнен' : '') + '</span></div>';
+  h += wkFactsHtml(mon);
+  h += '<div class="wk-g2"><div class="card"><h2>Итоги этой недели</h2>' +
+    (ex ? '<div class="wk-exp"><b>Эксперимент этой недели</b>' + esc(ex.exp) + (ex.met ? '<div class="mut" style="font-size:12px;margin:4px 0 0">Проверяю: ' + esc(ex.met) + '</div>' : '') +
+      '<div class="chips" style="margin-top:8px">' + WK_ES.map(e => '<button class="' + (r.es === e[0] ? 'on' : '') + '" onclick="wkSet(\'' + mon + '\',\'es\',\'' + e[0] + '\')">' + e[1] + '</button>').join('') + '</div>' +
+      wkF('Что узнал', wkTa(mon, 'el', 'Таймер помогает; без него — вход вне окна')).replace('class="wk-f"', 'class="wk-f" style="margin:10px 0 0"') + '</div>'
+      : '<div class="mut" style="font-size:12.5px;margin-bottom:10px">Эксперимента на эту неделю не было — выбери его в блоке «Следующая неделя».</div>') +
+    wkF('Намерение недели', wkIn(mon, 'int', 'Спокойный темп: только свой сетап, вечера — семье', wkInt(mon)), r.int == null && prevInt ? 'из обзора прошлой недели' : '') +
+    wkF('Что получилось по факту', wkTa(mon, 'got', 'Плюс неделя, вечера свободны 4 из 5')) +
+    wkF('Что сработало', wkTa(mon, 'work', 'Таймер на конец окна, разбор сразу после')) +
+    wkF('Что мешало / что заметил', wkTa(mon, 'hind', 'Мало сна в среду — к обеду спешка')) + '</div>';
+  h += '<div class="card"><h2>Следующая неделя</h2>' +
+    wkF('Намерение / цель недели', wkIn(mon, 'nint', 'Качество входов важнее количества')) +
+    wkF('Один эксперимент', wkIn(mon, 'nexp', 'В среду и пятницу ложусь до 23:00'), 'утром покажется в «Допуске дня»') +
+    wkF('Что проверю (метрика)', '<div class="chips" style="margin-bottom:6px">' + WK_MET.map((m, i) => '<button class="' + (r.nmet === m ? 'on' : '') + '" onclick="wkSet(\'' + mon + '\',\'nmet\',WK_MET[' + i + '])">' + esc(m) + '</button>').join('') + '</div>' + wkIn(mon, 'nmet', 'Отклонения «Спешка» и средний сон')) +
+    wkF('Граница торгового времени', wkIn(mon, 'ntb', '10:00–13:00, пятница до 12:00', tb), r.ntb == null && tb ? 'из «Старт → Окно и график»' : '') +
+    wkF('Защищённое время семьи / досуга', wkIn(mon, 'nfam', 'Вечера после 18:00, суббота целиком')) +
+    '<h3 style="font-size:13.5px;margin:14px 0 4px">Цели по сферам · из плана «Баланса»</h3>' +
+    (p.focus >= 0 ? '<div class="wk-sp"><span>Фокус</span><b>' + BAL_S[p.focus][0] + '</b></div>' : '') +
+    ((p.rows || []).map((x, i) => x && (x.step || x.imp) ? '<div class="wk-sp"><span>' + BAL_S[i][0] + '</span><div>' + esc(x.step || x.imp) + (x.when ? ' <span class="mut">· ' + esc(x.when) + '</span>' : '') + '</div></div>' : '').join('') ||
+      '<div class="mut" style="font-size:12.5px">План недели в «Балансе» пока пуст.</div>') +
+    '<button class="btn sm" style="margin-top:8px" onclick="go(\'bal\')">Изменить план в «Балансе» →</button>' +
+    '<div class="row" style="margin-top:14px;align-items:center"><button class="btn pri" onclick="wkSave(\'' + mon + '\')">' + (r.at ? 'Обновить обзор' : 'Сохранить обзор') + '</button><span class="mut" style="font-size:12px">черновик сохраняется сам</span></div></div></div>';
+  const hist = Object.keys(WK.w).filter(k => WK.w[k].at).sort().reverse();
+  if (hist.length) h += '<div class="card" style="margin-top:14px"><h2>История обзоров</h2><div class="wk-h hd"><div>Неделя</div><div>Эксперимент недели</div><div>Что узнал</div><div>Итог</div></div>' +
+    hist.slice(0, 26).map(k => { const x = WK.w[k], e = wkExp(k), es = WK_ES.find(z => z[0] === x.es), f = wkFacts(k);
+      return '<div class="wk-h" role="button" onclick="wkOpen(\'' + k + '\')"><div><b>' + wkShort(k) + '</b><div class="mut">' + (f.n ? rTxt(f.r) : 'без сделок') + (f.bal ? ' · баланс ' + nf(f.bal, 1) : '') + '</div></div><div>' + (e ? esc(e.exp) : '<span class="mut">—</span>') + '</div><div>' + (x.el ? esc(x.el) : x.work ? esc(x.work) : '<span class="mut">—</span>') + '</div><div>' + (es ? '<span class="pill' + (es[0] === 'ok' ? ' b' : es[0] === 'no' ? ' s' : '') + '">' + es[1].toLowerCase() + '</span>' : '') + '</div></div>'; }).join('') + '</div>';
+  box.innerHTML = h;
+}
+function wkGo(n) { const cur = balMon(dscToday()); let m = balAdd(WK_SEL || wkTarget(), n); if (m > cur) m = cur; WK_SEL = m; renderWeek(); }
+function wkOpen(mon) { WK_SEL = mon; renderWeek(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+function wkSet(mon, k, v) { const r = wkEdit(mon); r[k] = r[k] === v && k === 'es' ? '' : v; saveWK(); wkQueue(mon); const y = window.scrollY; renderWeek(); window.scrollTo(0, y); }
+function wkSave(mon) {
+  const r = wkEdit(mon); $$('#wkBody [data-wk]').forEach(el => { r[el.dataset.wk] = el.value.slice(0, 1000); });
+  r.at = Date.now(); saveWK(); wkPushNow(mon); toast('Обзор недели сохранён' + (r.nexp ? ' · эксперимент покажется утром в «Допуске дня»' : '')); renderWeek();
+  if (typeof renderDisc === 'function') { try { renderDisc(); } catch (e) {} }
+}
+document.addEventListener('input', e => { const t = e.target; if (!t || !t.dataset || !t.dataset.wk || !window.WK_READY) return; wkEdit(t.dataset.wm)[t.dataset.wk] = t.value.slice(0, 1000); saveWK(); wkQueue(t.dataset.wm); });
+/* наставнику: обзор недели (выводы, эксперимент; факты в R и штуках) */
+function wkSnap(mon) {
+  const r = wkRec(mon), f = wkFacts(mon), e = wkExp(mon), o = { mon };
+  ['int', 'got', 'work', 'hind', 'es', 'el', 'nint', 'nexp', 'nmet', 'ntb', 'nfam'].forEach(k => { if (r[k]) o[k] = String(r[k]).slice(0, 1000); });
+  if (r.int == null && wkInt(mon)) o.int = wkInt(mon);
+  if (e) o.exp = e.exp.slice(0, 300);
+  o.f = { r: Math.round(f.r * 10) / 10, n: f.n, out: f.out, mo: f.mo, ev: f.ev, bal: Math.round(f.bal * 10) / 10 };
+  if (r.at) o.done = 1;
+  return o;
+}
+function wkQueue(mon) { clearTimeout(wkPushT); if (!wkRec(mon).at) return; wkPushT = setTimeout(() => wkPushNow(mon), 2500); }
+function wkPushNow(mon) { try { if (typeof dscSrv === 'function' && dscSrv() && dscTeam()) dscCall('/d/day/put', { date: dscToday(), patch: { wk: wkSnap(mon) } }).catch(() => {}); } catch (e) {} }
+/* последний заполненный обзор не старше 8 дней — уходит наставнику вместе с утром */
+function wkLast() { const ks = Object.keys(WK.w).filter(k => WK.w[k].at && Date.now() - WK.w[k].at < 8 * 864e5).sort(); return ks.length ? ks[ks.length - 1] : ''; }
+function wkTeamHtml(w) {
+  if (!w || typeof w !== 'object' || !w.mon) return '';
+  const es = WK_ES.find(z => z[0] === w.es), f = w.f || {}, line = (l, v) => v ? '<div><span class="mut">' + l + ':</span> ' + esc(v) + '</div>' : '';
+  return '<details class="tx-tpr"><summary>Недельный обзор · ' + wkShort(w.mon) + (w.done ? '' : ' · черновик') + '</summary>' +
+    '<div class="mut">' + (f.n ? rTxt(+f.r || 0) + ' · ' + f.n + ' ' + plural(f.n, ['сделка', 'сделки', 'сделок']) + (f.out ? ' · вне окна ' + f.out : '') : 'без сделок') + ' · утро ' + (f.mo || 0) + ' · разбор ' + (f.ev || 0) + (f.bal ? ' · баланс ' + nf(f.bal, 1) : '') + '</div>' +
+    (w.exp ? '<div><span class="mut">Эксперимент недели:</span> ' + esc(w.exp) + (es ? ' · <b class="' + (es[0] === 'ok' ? 'up' : es[0] === 'no' ? 'dn' : 'mut') + '">' + es[1].toLowerCase() + '</b>' : '') + '</div>' : '') +
+    line('Что узнал', w.el) + line('Намерение', w.int) + line('Получилось', w.got) + line('Сработало', w.work) + line('Мешало', w.hind) +
+    line('Следующая неделя', w.nint) + line('Новый эксперимент', w.nexp) + line('Проверит', w.nmet) + line('Граница торговли', w.ntb) + line('Время семьи', w.nfam) + '</details>';
+}
+/* «Допуск дня»: напоминание и эксперимент недели */
+function wkRemindHtml() { const m = wkDue(); return m ? '<div class="dcall w" style="margin-bottom:14px"><b>Неделя · время обзора</b>' + (m === balMon(dscToday()) ? 'Неделя подходит к концу' : 'Прошлая неделя закончилась') + ' — 10 минут на выводы и один эксперимент. <span role="button" class="btn sm" style="margin-left:6px" onclick="WK_SEL=\'' + m + '\';go(\'week\')">Открыть «Неделю»</span></div>' : ''; }
+function wkExpHtml(date) { const e = wkExp(date); return e ? '<div class="dcall"><b>Эксперимент недели</b>' + esc(e.exp) + (e.met ? ' <span class="mut">· проверяю: ' + esc(e.met) + '</span>' : '') + '</div>' : ''; }
+(function () {
+  const css = document.createElement('style');
+  css.textContent = `
+.wk-nav{display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap}.wk-nav b{font-size:15px}
+.wk-g2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start}
+@media(max-width:1000px){.wk-g2{grid-template-columns:1fr}}
+.kpis.wk-k4{grid-template-columns:repeat(4,minmax(0,1fr))}@media(max-width:700px){.kpis.wk-k4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.wk-row{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px dashed var(--line);font-size:13px}.wk-row:last-child{border-bottom:0}.wk-row span{color:var(--tx3)}.wk-row b{text-align:right;font-weight:600}
+.wk-f{margin-bottom:10px}.wk-f label{display:block;font-size:12.5px;color:var(--tx2);margin:0 0 4px;text-transform:none;letter-spacing:0;font-weight:400}
+.wk-f textarea,.wk-f input{width:100%}.wk-f .auto{font-size:11.5px;color:var(--acc2);margin-top:3px}
+.wk-exp{background:rgba(10,132,255,.08);border-radius:12px;padding:12px 14px;margin-bottom:12px;font-size:13px}
+.wk-exp>b{display:block;font-size:11px;letter-spacing:.5px;text-transform:uppercase;color:var(--acc2);margin-bottom:3px}
+#p-week .chips{display:flex;flex-wrap:wrap;gap:6px}
+#p-week .chips button{padding:5px 11px;border-radius:20px;background:var(--bg);border:1px solid var(--line);font-size:12.5px;color:var(--tx2)}
+#p-week .chips button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.wk-sp{display:grid;grid-template-columns:170px minmax(0,1fr);gap:8px;padding:6px 0;border-bottom:1px dashed var(--line);font-size:13px}.wk-sp span{color:var(--tx3)}
+.wk-h{display:grid;grid-template-columns:130px minmax(0,1fr) minmax(0,1fr) 110px;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:12.5px;align-items:start;cursor:pointer}.wk-h:last-child{border-bottom:0}
+.wk-h.hd{font-size:11px;color:var(--tx3);cursor:default}.wk-h .mut{font-size:11.5px}
+@media(max-width:800px){.wk-h{grid-template-columns:1fr;gap:3px}.wk-h.hd{display:none}.wk-sp{grid-template-columns:1fr;gap:2px}}`;
+  document.head.appendChild(css);
+  const nav = document.getElementById('nav'), after = nav && (nav.querySelector('button[data-p="bal"]') || nav.querySelector('button[data-p="nb"]'));
+  if (after && !nav.querySelector('button[data-p="week"]')) { const b = document.createElement('button'); b.dataset.p = 'week'; b.innerHTML = '<span class="ic">▥</span>Неделя'; b.onclick = () => { WK_SEL = ''; go('week'); }; after.parentNode.insertBefore(b, after.nextSibling); }
+  const og = go; window.go = go = function (p) { og(p); if (p === 'week') renderWeek(); };
+  if (typeof uiNavApply === 'function') uiNavApply();
+})();
+var WK_READY = true;
+if (typeof currentPage !== 'undefined') { if (currentPage === 'week') renderWeek(); else if (currentPage === 'disc' && typeof renderDisc === 'function') { try { renderDisc(); } catch (e) {} } }
 
 </script>
 </body>
