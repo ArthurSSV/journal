@@ -1128,8 +1128,13 @@ body.light .thsw{background:#e9e9ee}body.light .thsw span{color:#6e6e73}body.lig
         <div class="chartbox"><h2>По сетапам</h2><div class="bars" id="bySetup"></div></div>
         <div class="chartbox"><h2>По эмоции при входе</h2><div class="bars" id="byEmo"></div></div>
         <div class="chartbox"><h2>Частые ошибки</h2><div class="bars" id="byMist"></div></div>
+        <div class="chartbox"><h2>Следовал плану?</h2><div class="bars" id="byPlan"></div></div>
       </div>
       <div class="chartbox" style="margin-top:12px"><h2>Распределение R</h2><canvas id="cR" height="190"></canvas></div>
+
+      <h2 style="margin:24px 0 4px;font-size:16px">Дисциплина за период</h2>
+      <div class="sub" style="margin-bottom:10px" id="dxSub">—</div>
+      <div class="kpis" id="dxKpis"></div>
 
       <h2 style="margin:24px 0 4px;font-size:16px">Окно и состояние дня</h2>
       <div class="sub" style="margin-bottom:10px">Из «Допуска дня»: личное окно, утреннее состояние и причины отклонений. Это наблюдение, а не диагноз — выводы имеют смысл от 20+ дней.</div>
@@ -1576,6 +1581,7 @@ body.light .thsw{background:#e9e9ee}body.light .thsw span{color:#6e6e73}body.lig
         <div class="field"><label>Комиссия</label><input id="f_commission" type="number" step="0.01"></div>
         <div class="field"><label>Своп</label><input id="f_swap" type="number" step="0.01"></div>
         <div class="field"><label>Оценка исполнения</label><select id="f_rating"><option value="">—</option><option value="5">5 — по плану</option><option value="4">4</option><option value="3">3</option><option value="2">2</option><option value="1">1 — хаос</option></select></div>
+        <div class="field"><label>Следовал плану?</label><select id="f_plan"><option value="">—</option><option>Да</option><option>Нет</option></select></div>
       </div>
       <hr style="border:none;border-top:1px solid var(--line);margin:6px 0 16px">
       <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr))">
@@ -3117,6 +3123,7 @@ function renderStats() {
   bars('#bySetup', group(arr, t => t.setup));
   bars('#byEmo', group(arr, t => t.emotion));
   bars('#byMist', group(arr, t => t.mistakes || []));
+  bars('#byPlan', group(arr, t => t.plan === 'Да' ? 'По плану' : t.plan === 'Нет' ? 'Не по плану' : null));
   if (DAY_READY) {         // «День целиком»: окно, состояние, режим, отклонения (при запуске ещё не готово)
     const dx = t => ((DSC.days || {})[dOnly(t.openTime || t.closeTime)] || {}), dd = t => dx(t).day || {};
     const ord = (rows, keys) => rows.sort((a, b) => keys.indexOf(a.k) - keys.indexOf(b.k));
@@ -3127,6 +3134,7 @@ function renderStats() {
     bars('#byMode', group(arr, t => DAY_MODE[dd(t).mode]));
     bars('#byWhy', group(arr, t => ((dx(t).eve || {}).dev || {}).why));
   }
+  if (window.DX_READY) { try { dxDiscRender(arr); } catch (e) {} }
   rChart(arr.map(R).filter(v => v !== null && isFinite(v)));
 }
 
@@ -3380,7 +3388,7 @@ async function openTrade(id) {
   $('#mTitle').textContent = t ? 'Сделка · ' + t.symbol : 'Новая сделка';
   $('#delBtn').style.display = t ? '' : 'none';
   const f = k => $('#f_' + k);
-  ['symbol', 'side', 'volume', 'openPrice', 'closePrice', 'sl', 'net', 'commission', 'swap', 'pips', 'riskPct', 'setup', 'emotion', 'reason', 'review', 'rating', 'tf'].forEach(k => f(k).value = t && t[k] != null ? t[k] : '');
+  ['symbol', 'side', 'volume', 'openPrice', 'closePrice', 'sl', 'net', 'commission', 'swap', 'pips', 'riskPct', 'setup', 'emotion', 'reason', 'review', 'rating', 'tf', 'plan'].forEach(k => f(k).value = t && t[k] != null ? t[k] : '');
   if (!t) { f('side').value = 'buy'; f('riskPct').value = S.risk; f('closeTime').value = nowInput(); f('openTime').value = nowInput(); }
   else { f('openTime').value = toLocalInput(t.openTime); f('closeTime').value = toLocalInput(t.closeTime); }
   draftTps = t ? (t.tps || []).map(x => Object.assign({}, x)) : [];
@@ -3519,7 +3527,7 @@ function saveTrade() {
     pips: num('pips'), riskPct: num('riskPct'),
     openTime: keepPrecision(g('openTime'), old.openTime), closeTime: keepPrecision(g('closeTime'), old.closeTime),
     setup: g('setup'), tf: g('tf'), emotion: g('emotion'), reason: g('reason'), review: g('review'),
-    rating: g('rating'), mistakes: draftMist.slice(), tags: draftTags.slice(), shots: draftShots.slice(),
+    rating: g('rating'), plan: g('plan'), mistakes: draftMist.slice(), tags: draftTags.slice(), shots: draftShots.slice(),
     created: old.created || Date.now()
   };
   ['src', 'dealId', 'orderId', 'symbolId', 'ctid', 'closeReason', 'slChk', 'impKey', 'tp'].forEach(k => { if (old[k] !== undefined && rec[k] === undefined) rec[k] = old[k]; });
@@ -4840,6 +4848,7 @@ function circTip(day, i) {
       '<b class="' + cls(t.net) + '">' + money(t.net) + '</b>';
     if (t.setup) h += '<br><span class="mut">сетап: ' + esc(t.setup) + '</span>';
     if (t.emotion) h += '<br><span class="mut">эмоция: ' + esc(t.emotion) + '</span>';
+    if (t.plan) h += '<br><span class="mut">по плану: </span><span class="' + (t.plan === 'Да' ? 'up' : 'dn') + '">' + esc(t.plan) + '</span>';
     if (t.reason || t.review) h += '<br><span class="mut">' + esc((t.reason || t.review).slice(0, 140)) + '</span>';
   } else if (x.manual) h += '<br><span class="mut">отмечено вручную · сделки в журнале за этот кружок нет</span>';
   if (x.manual && t) h += '<br><span class="mut">цвет поставлен вручную' +
@@ -7963,8 +7972,8 @@ window.addEventListener('online', () => gdPull(true));
 
 function exportCSV() {
   const arr = sorted(filtered());
-  const cols = ['symbol', 'side', 'volume', 'openPrice', 'closePrice', 'sl', 'commission', 'swap', 'net', 'riskPct', 'setup', 'tf', 'emotion', 'rating', 'reason', 'review'];
-  const head = ['Символ', 'Направление', 'Кол-во', 'Цена входа', 'Цена закрытия', 'SL', 'Комиссия', 'Своп', 'P&L', 'Риск %', 'Сетап', 'ТФ', 'Эмоция', 'Оценка', 'Причина', 'Разбор'];
+  const cols = ['symbol', 'side', 'volume', 'openPrice', 'closePrice', 'sl', 'commission', 'swap', 'net', 'riskPct', 'setup', 'tf', 'emotion', 'rating', 'plan', 'reason', 'review'];
+  const head = ['Символ', 'Направление', 'Кол-во', 'Цена входа', 'Цена закрытия', 'SL', 'Комиссия', 'Своп', 'P&L', 'Риск %', 'Сетап', 'ТФ', 'Эмоция', 'Оценка', 'По плану', 'Причина', 'Разбор'];
   const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
   const lines = [['Закрытие (UTC+3)', 'Открытие'].concat(head, ['TP уровни', 'Пункты', 'R', 'Ошибки', 'Теги']).map(q).join(';')];
   const full = v => v ? dtSec(v) : '';   // 03.08.2026 09:34:57 — год четырьмя цифрами, читается однозначно
@@ -8556,6 +8565,7 @@ async function dscSubmit(kind, date) {
     if (window.WK_READY) { try { const we = wkExp(date); if (we) extra.mx.wexp = we.exp + (we.met ? ' · проверяю: ' + we.met : ''); const wl = wkLast(); if (wl) extra.wk = wkSnap(wl); } catch (e) {} } }
   if (kind === 'evening') { const e = dayEveRead(date); if (e) d.eve = e; else delete d.eve;
     extra = Object.assign(extra, { ex: Object.assign({ ans, wins: d.wins || [], out: dayTrades(date).filter(t => (winTag(t) || {}).out).length }, d.eve || {}) }); }
+  if (window.DX_READY) { const tk = dxTk(date); if (tk) extra.tk = tk; }
   saveDSC(); markDirty();
   if (kind === 'evening' && extra.ex.grat) extra.ex.gs = gratStats().streak;
   if (dscSrv()) { try { await dscCall('/d/day/put', { date, patch: Object.assign({ [kind]: true, log: kind === 'morning' ? 'Утренний чек-лист заполнен' : 'Разбор дня ' + date.split('-').reverse().join('.') + ' заполнен' }, extra) }); } catch (e) { toast('Сохранено на устройстве, сервер недоступен'); } }
@@ -8610,14 +8620,14 @@ function renderDisc(force) {
         dayMorningHtml(today) + dscForm('dsc_morning', cfg.morning) + '<button class="btn pri" onclick="dscSubmit(\'morning\',\'' + today + '\')">Получить допуск</button></div>';
     if (d.morning) { const fx = dayLastFix(today), x = d.day || {};
       const wx = window.WK_READY ? wkExpHtml(today) : '';
-      if (fx || x.win || x.sched || wx) h += '<div class="card" style="margin-bottom:14px"><h2>Мой день</h2>' + (wx ? '<div style="margin-top:8px">' + wx + '</div>' : '') +
+      if (fx || x.win || x.sched || wx || (window.DX_READY && dxHas(x))) h += '<div class="card" style="margin-bottom:14px"><h2>Мой день</h2>' + (wx ? '<div style="margin-top:8px">' + wx + '</div>' : '') +
         (fx ? '<div class="dcall" style="margin-top:8px"><b>Сегодня меняю</b>' + esc(fx.fix) + '</div>' : '') +
         '<div style="font-size:13px;line-height:1.7">' + (x.mode ? '<span class="pill">' + esc(DAY_MODE[x.mode] || '') + '</span> ' : '') + (x.win ? '<span class="pill">окно ' + esc(winTxt(x.win)) + '</span>' : '') +
-        (x.sched ? '<div style="margin-top:6px">' + esc(x.sched).replace(/\n/g, '<br>') + '</div>' : '') + '</div></div>'; }
+        (x.sched ? '<div style="margin-top:6px">' + esc(x.sched).replace(/\n/g, '<br>') + '</div>' : '') + '</div>' + (window.DX_READY ? dxMyDayHtml(today, x) : '') + '</div>'; }
     h += '<div class="card" style="margin-bottom:14px"><h2>Просадка дня по счетам</h2><div class="dscaccs">' + r.accs.map(a =>
       '<div class="dscacc"><div style="flex:1;min-width:140px"><b>' + esc(a.name) + '</b><div class="mut" style="font-size:11.5px">' + a.n + (a.tm ? ' из ' + a.tm + ' ' + plural(a.tm, ['сделки', 'сделок', 'сделок']) : ' ' + plural(a.n, ['сделка', 'сделки', 'сделок'])) + ' сегодня · баланс на начало дня ' + nf(a.start, 0) + '</div>' +
         (a.r1 > 0 ? '<div class="mut" style="font-size:11.5px">неделя <b class="' + (a.wr < 0 ? 'dn' : a.wr > 0 ? 'up' : '') + '">' + rTxt(a.wr) + '</b>' + (a.wl ? ' · предел −' + nf(a.wl, 1) + 'R' : '') + '</div>' : '') + '</div>' +
-        '<div style="text-align:right"><b class="' + (a.pct < 0 ? 'dn' : a.pct > 0 ? 'up' : '') + '">' + (a.pct > 0 ? '+' : '') + nf(a.pct, 2) + '%</b><div class="mut" style="font-size:11.5px">лимит −' + nf(a.thr, 1) + '%</div></div>' +
+        '<div style="text-align:right"><b class="' + (a.pct < 0 ? 'dn' : a.pct > 0 ? 'up' : '') + '">' + (a.pct > 0 ? '+' : '') + nf(a.pct, 2) + '%</b><div class="mut" style="font-size:11.5px">лимит −' + nf(a.thr, 1) + '%' + ((accById(a.id) || {}).risk > 0 ? ' ≈ −' + nf(a.thr / accById(a.id).risk, 1) + 'R' : '') + '</div></div>' +
         '<div style="min-width:140px;text-align:right">' + (a.st === 'ok' ? '<span class="pill b">допуск</span>' : a.st === 'pause' ? '<span class="pill">пауза до ' + new Date(a.until).toTimeString().slice(0, 5) + '</span>' :
           a.st === 'final' ? '<span class="pill s">стоп до завтра</span>' : a.st === 'week' ? '<span class="pill s">стоп до понедельника</span>' : a.st === 'maxt' ? '<span class="pill s">лимит сделок</span>' : '<button class="btn sm" onclick="dscReOpen=\'' + a.id + '\';renderDisc()">Повторный допуск</button>') + '</div></div>' +
         (dscReOpen === a.id && a.st === 'stop' ? '<div class="dscre"><p class="mut" style="font-size:12px;margin-bottom:8px">Ответь честно и подробно' + (team ? ' — ответы увидит наставник' : '') + '. Дальше — пауза ' + (+cfg.pause || 0) + ' мин, затем торговля до −' + nf(a.thr + (+cfg.reExtra || 1), 1) + '% за день.</p>' +
@@ -8736,6 +8746,7 @@ function dayMorningHtml(date) {
     (fx ? '<div class="dcall"><b>Вчера ты решил изменить</b>' + esc(fx.fix) + '</div>' : '') +
     '<div class="dblk" style="border-top:0;padding-top:0;margin-top:0"><h3>Режим дня</h3><div class="dh">«Наблюдаю» и «Отдыхаю» — нормальный выбор, а не провал.</div>' +
       dSeg('mode', [['trade', 'Торгую'], ['watch', 'Наблюдаю'], ['rest', 'Отдыхаю']], n + 'mode', '', 'trade') + '</div>' +
+    (window.DX_READY ? dxGoalHtml(date) : '') +
     '<div class="dblk"><h3>Состояние</h3><div class="dh">По желанию. В Аналитике будет видно, как сон, стресс и эмоция связаны с результатом.</div>' +
       '<div class="drow"><span>Сон, ч</span><input type="number" class="dtm" data-i="sleep" min="0" max="16" step="0.5" inputmode="decimal" placeholder="7"></div>' +
       [['en', 'Энергия'], ['st', 'Стресс'], ['fo', 'Фокус']].map(x => '<div class="drow"><span>' + x[1] + '</span>' + dSeg(x[0], ['1', '2', '3', '4', '5'], n + x[0]) + '</div>').join('') +
@@ -8743,6 +8754,7 @@ function dayMorningHtml(date) {
       '<div class="dcall w" id="dsWarn" style="display:none;margin:8px 0 0"></div></div>' +
     '<div class="dblk" id="dsWin"><h3>Личное окно торговли</h3><div class="dh">' + (Object.keys(DSC.days || {}).some(k => k < date && ((DSC.days[k].day || {}).win || []).length) ? 'Подставлено из прошлого дня' : w.length ? 'Подставлено из «Старт → Окно и график»' : 'Задай своё окно') + '. Второе окно — если есть. Сделки вне окна Дневник отметит сам.</div>' +
       '<div class="row" style="gap:8px">' + tm('w0a', (w[0] || [])[0]) + '<span class="mut">—</span>' + tm('w0b', (w[0] || [])[1]) + '<span class="mut" style="margin:0 4px">и</span>' + tm('w1a', (w[1] || [])[0]) + '<span class="mut">—</span>' + tm('w1b', (w[1] || [])[1]) + '</div></div>' +
+    (window.DX_READY ? dxCtxHtml() : '') +
     '<div class="dblk"><h3>План дня вне рынка</h3><div class="dh">По строке на блок: «время — занятие». Рынок — один рабочий блок, а не весь день.</div>' +
       '<textarea data-i="sched" rows="3" placeholder="07:00 — завтрак, зарядка&#10;13:30 — прогулка после окна&#10;19:00 — семья, без графиков"></textarea></div>' +
     (window.BAL_READY ? balMorningHtml(date) : '') +
@@ -8763,12 +8775,13 @@ function dayRead() {
   if (x.mode === 'trade') { const w = []; [0, 1].forEach(j => { const a = tmMin(dVal(box, 'w' + j + 'a')), b = tmMin(dVal(box, 'w' + j + 'b')); if (a != null && b != null) w.push([tmStr(a), tmStr(b)]); }); if (w.length) x.win = w; }
   const s = dVal(box, 'sched'); if (s) x.sched = s.slice(0, 2000);
   if (x.mode === 'trade') { const rb = {}; [['rbs', 'st'], ['rbp', 'pl'], ['rbl', 'lm']].forEach(k => { const v = dVal(box, k[0]); if (DAY_YN.includes(v)) rb[k[1]] = v; }); if (Object.keys(rb).length) x.rb = rb; }
+  if (window.DX_READY) dxRead(box, x);
   return x;
 }
 /* подсказка «состояние ниже нормы» и скрытие окна в день без торговли — по ходу заполнения */
 function dayLive() {
   const box = $('#dsc_day'); if (!box) return;
-  const mode = dVal(box, 'mode') || 'trade', wb = $('#dsWin'), rbb = $('#dsRb'); if (wb) wb.style.display = mode === 'trade' ? '' : 'none'; if (rbb) rbb.style.display = mode === 'trade' ? '' : 'none';
+  const mode = dVal(box, 'mode') || 'trade', wb = $('#dsWin'), rbb = $('#dsRb'); if (wb) wb.style.display = mode === 'trade' ? '' : 'none'; if (rbb) rbb.style.display = mode === 'trade' ? '' : 'none'; const cxb = $('#dsCtx'); if (cxb) cxb.style.display = mode === 'trade' ? '' : 'none';
   const why = [], sl = parseFloat(dVal(box, 'sleep').replace(',', '.')), en = +dVal(box, 'en'), st = +dVal(box, 'st'), fo = +dVal(box, 'fo'), emo = dVal(box, 'emo');
   if (sl > 0 && sl < 6) why.push('сон ' + nf(sl, 1) + ' ч'); if (en && en <= 2) why.push('энергия ' + en + '/5'); if (st >= 4) why.push('стресс ' + st + '/5'); if (fo && fo <= 2) why.push('фокус ' + fo + '/5');
   if (['Спешка', 'Страх', 'Усталость', 'Раздражение'].includes(emo)) why.push('эмоция «' + emo + '»');
@@ -8792,7 +8805,7 @@ function dayEveningHtml(date) {
       (W ? '<div class="kpi"><div class="k">Результат</div><div class="v ' + cls(rsum(tr)) + '">' + (rsum(tr) > 0 ? '+' : '') + nf(rsum(tr), 1) + 'R</div><div class="x">в окне ' + nf(rsum(tr.filter(t => !outs.includes(t))), 1) + 'R · вне ' + nf(rsum(outs), 1) + 'R</div></div>' : '') +
       (lastM != null ? '<div class="kpi"><div class="k">Последний вход</div><div class="v ' + (endM != null && lastM > endM ? 'warn' : '') + '">' + tmStr(lastM) + '</div><div class="x">' + (W && W.w.length ? 'окно ' + esc(winTxt(W.w)) : W ? 'день «' + DAY_MODE[W.mode] + '»' : 'окно не задано') + '</div></div>' : '') + '</div>';
   }
-  return '<div id="dsc_eve_' + date + '" data-dk="eve@' + date + '">' + facts +
+  return '<div id="dsc_eve_' + date + '" data-dk="eve@' + date + '">' + facts + (window.DX_READY ? dxEveHtml(date) : '') +
     (tr.length ? '<div class="dblk"><h3>Ритуал после торговли</h3><div class="dh">Да / Нет / Н/П.</div>' +
       '<div class="dyn"><div>Записи по факту<small>Сделки внесены без приукрашивания</small></div>' + dSeg('rec', DAY_YN, n + 'rec') + '</div>' +
       '<div class="dyn"><div>Терминал закрыт вовремя' + (outs.length ? '<small>' + outs.length + ' ' + plural(outs.length, ['вход', 'входа', 'входов']) + ' вне окна</small>' : '') + '</div>' + dSeg('term', DAY_YN, n + 'term') + '</div>' +
@@ -8810,6 +8823,7 @@ function dayEveRead(date) {
   const box = $('#dsc_eve_' + date); if (!box) return null;
   const x = {}, term = dVal(box, 'term'), sw = dVal(box, 'sw'), why = dVal(box, 'why'), fix = dVal(box, 'fix'), good = dVal(box, 'good');
   const rec = dVal(box, 'rec'), one = dVal(box, 'one');
+  if (window.DX_READY) dxEveRead(box, date);
   if (term || sw || rec || one) x.rit = Object.assign({}, rec ? { rec } : {}, term ? { term } : {}, one ? { one } : {}, sw ? { sw } : {});
   if (why || fix) x.dev = Object.assign({}, why ? { why } : {}, fix ? { fix: fix.slice(0, 500) } : {});
   const g = Array.from({ length: 10 }, (_, j) => dVal(box, 'g' + j)).filter(Boolean).map(s => s.slice(0, 300)); if (g.length) x.grat = g;
@@ -8849,6 +8863,7 @@ function teamDayHtml(d, p, date) {
       [['en', 'энергия'], ['st', 'стресс'], ['fo', 'фокус']].map(k => x[k[0]] ? '<span class="pill' + ((k[0] === 'st' ? x.st >= 4 : x[k[0]] <= 2) ? ' w' : '') + '">' + k[1] + ' ' + x[k[0]] + '/5</span>' : '').join('') +
       (x.emo ? '<span class="pill' + (['Спешка', 'Страх', 'Усталость', 'Раздражение'].includes(x.emo) ? ' w' : '') + '">' + esc(x.emo) + '</span>' : '') + '</div>' +
       (warn && x.mode === 'trade' ? '<div class="warn">Состояние ниже нормы, но выбран режим «Торгую».</div>' : '') +
+      (window.DX_READY ? dxTeamHtml(x, (d || {}).tk) : '') +
       (x.rb ? '<div><span class="mut">Ритуал до торговли:</span> ' + [['st', 'состояние'], ['pl', 'план и отмена'], ['lm', 'лимиты и окно']].filter(k => x.rb[k[0]]).map(k => k[1] + ' <span class="' + (x.rb[k[0]] === 'Да' ? 'up' : x.rb[k[0]] === 'Нет' ? 'dn' : 'mut') + '">' + esc(x.rb[k[0]]) + '</span>').join(' · ') + '</div>' : '') +
       (mx.wexp ? '<div><span class="mut">Эксперимент недели:</span> ' + esc(mx.wexp) + '</div>' : '') +
       (mx.fix ? '<div><span class="mut">Вчера решил изменить:</span> ' + esc(mx.fix) + '</div>' : '') +
@@ -9345,7 +9360,7 @@ function stSummary(mentor) {
     row('1 · Зачем', esc(ST.why) + (ST.firstWhen ? '<br><span class="mut">Первые деньги: ' + esc(ST.firstWhen) + ' — ' + esc(ST.firstWhy || '') + '</span>' : '')) +
     row('2 · Если депозит уйдёт в ноль', esc(ST.zero)) +
     row('3 · Три кошелька', k.exp ? 'Расходы ' + stM(k.exp) + '/мес · подушка ' + stM(k.cush) + ' (' + nf(k.months, 1) + ' мес.) · капитал ' + stM(k.cap) + ' · депозит ' + stM(k.dep) + ' (' + nf(k.share, 0) + '%)' : '') +
-    row('4 · Риск и стоп дня', k.dep ? '1R = <b>' + stM(k.risk) + '</b> (' + stRp(k.rp) + '%) · стоп дня <b>−' + stM(k.stop) + '</b> (−2%) · цель ≥ 3R = ' + stM(k.risk * 3) : '') +
+    row('4 · Риск и стоп дня', k.dep ? '1R = <b>' + stM(k.risk) + '</b> (' + stRp(k.rp) + '%) · стоп дня <b>−' + stM(k.stop) + '</b> (−2% ≈ −' + nf(k.stop / (k.risk || 1), 1) + 'R) · цель ≥ 3R = ' + stM(k.risk * 3) : '') +
     row('5 · Время у графика', ST.hours ? esc(ST.hours) + ' ч · ' + esc(ST.window || '') + (ST.daysOff ? ' · выпадают: ' + esc(ST.daysOff) : '') : '') +
     row('6 · Мини-тест', p ? 'А ' + t.c.A + ' · Б ' + t.c.B + ' · В ' + t.c.C + ' → <b style="color:' + p.c + '">' + p.n + '</b>' : '') +
     row('7 · Сломаю первым', ST.rule ? esc(ST.rule) + '<br><span class="mut">Подпорка: ' + esc(ST.prop || '') + '</span>' : '') +
@@ -9417,7 +9432,7 @@ function stPdf() {
     row(1, 'Зачем вам трейдинг', v(ST.why) + (ST.firstWhen ? '<br>Первые деньги: <b>' + esc(ST.firstWhen) + '</b> — ' + v(ST.firstWhy) : '')) +
     row(2, 'Что изменится, если депозит уйдёт в ноль', v(ST.zero)) +
     row(3, 'Три кошелька', k.exp ? 'Расходы на месяц: <b>' + m(k.exp) + '</b><br>Подушка: <b>' + m(k.cush) + '</b> — ' + nf(k.months, 1) + ' мес. расходов<br>Торговый капитал: <b>' + m(k.cap) + '</b><br>На депозит: <b>' + m(k.dep) + '</b> — ' + nf(k.share, 0) + '% капитала' : v('')) +
-    row(4, 'Риск на сделку и стоп дня в деньгах', k.dep ? stRp(k.rp) + '% от депозита = <b>' + m(k.risk) + '</b><br>−2% = <b>−' + m(k.stop) + '</b>' + (stN(ST.wkR) ? '<br>Недельный предел: −' + stRp(stN(ST.wkR)) + 'R' : '') + (stN(ST.maxT) ? '<br>Максимум сделок за день: ' + Math.round(stN(ST.maxT)) : '') : v('')) +
+    row(4, 'Риск на сделку и стоп дня в деньгах', k.dep ? stRp(k.rp) + '% от депозита = <b>' + m(k.risk) + '</b><br>−2% = <b>−' + m(k.stop) + '</b> ≈ −' + nf(k.stop / (k.risk || 1), 1) + 'R' + (stN(ST.wkR) ? '<br>Недельный предел: −' + stRp(stN(ST.wkR)) + 'R' : '') + (stN(ST.maxT) ? '<br>Максимум сделок за день: ' + Math.round(stN(ST.maxT)) : '') : v('')) +
     row(5, 'Часы у графика и окно', ST.hours ? esc(ST.hours) + ' ч в день · ' + v(ST.window) + (ST.daysOff ? '<br>Выпадают: ' + esc(ST.daysOff) : '') : v('')) +
     row(6, 'Результат мини-теста', p ? 'А ' + t.c.A + ' · Б ' + t.c.B + ' · В ' + t.c.C + ' → <b>' + p.n + '</b><br><span class="mut">' + p.d + '</span>' : v('')) +
     row(7, 'Где сломаю свои правила', ST.rule ? 'Правило: <b>' + esc(ST.rule) + '</b><br>Подпорка: ' + v(ST.prop) : v('')) +
@@ -9485,7 +9500,7 @@ function goalsPlaque() {
   const r1 = (+S.balance || 0) * (+S.risk || 0.3) / 100, lim = (+S.balance || 0) * (+S.ddLimit || 2) / 100, M = monthStat();
   let d = 0; accTrades(S.id).forEach(t => { if (dOnly(t.closeTime || t.openTime) === dscToday()) d += +t.net || 0; });
   const pt = ST.type && PT[ST.type], g = goalsOf();
-  return '<div class="gl-ms">1R сегодня = <b>' + gMoney(r1) + '</b> (риск ' + nf(+S.risk, 1) + '%) · стоп дня <b class="dn">−' + gMoney(lim) + '</b> · сегодня <b class="' + cls(d) + '">' + (d >= 0 ? '+' : '−') + nf(Math.abs(r1 ? d / r1 : 0), 1) + 'R</b> (до стопа ещё ' + gMoney(Math.max(0, lim + Math.min(0, d))) + ')' +
+  return '<div class="gl-ms">1R сегодня = <b>' + gMoney(r1) + '</b> (риск ' + nf(+S.risk, 1) + '%) · стоп дня <b class="dn">−' + gMoney(lim) + '</b>' + (r1 ? ' <span class="mut">= −' + nf(lim / r1, 1) + 'R</span>' : '') + ' · сегодня <b class="' + cls(d) + '">' + (d >= 0 ? '+' : '−') + nf(Math.abs(r1 ? d / r1 : 0), 1) + 'R</b> (до стопа ещё ' + gMoney(Math.max(0, lim + Math.min(0, d))) + ')' +
     (g.rMonth ? '<br><span class="mut">Месяц: ' + (M.r >= 0 ? '+' : '−') + nf(Math.abs(M.r), 1) + 'R из +' + g.rMonth + 'R — считается целиком, одна сделка ничего не решает</span>' : '') +
     (pt && ST.prop ? '<br><span style="color:' + pt.c + '">' + pt.ic + ' ' + pt.n + ':</span> ' + esc(ST.prop) : '') + '</div>';
 }
@@ -9729,7 +9744,7 @@ function incSkip(id) { INC.skip.push(id); saveINC(); renderIncome(); }
 let FIN_TAB = (() => { try { return localStorage.getItem('fxj.fintab') || 'goal'; } catch (e) { return 'goal'; } })();
 function finInit() {
   INC.goal = INC.goal || {}; INC.glog = INC.glog || []; INC.gskip = INC.gskip || [];
-  INC.cap = INC.cap || {}; INC.cap.split = INC.cap.split || [60, 35, 5]; INC.cap.ops = INC.cap.ops || []; INC.cap.skip = INC.cap.skip || [];
+  INC.cap = INC.cap || {}; INC.cap.split = INC.cap.split || [60, 35, 5]; INC.cap.rule = INC.cap.rule || ['', '', '']; INC.cap.ops = INC.cap.ops || []; INC.cap.skip = INC.cap.skip || [];
 }
 function finN(v) { const x = parseFloat(String(v == null ? '' : v).replace(/\s/g, '').replace(',', '.')); return isFinite(x) ? x : 0; }
 function finD(d) { return d ? dFull(d + 'T12:00:00Z') : '—'; }
@@ -9837,7 +9852,7 @@ function finCapRender() {
   const names = [['Рабочий счёт у брокера', 'торговый баланс и маржа'], ['Неприкосновенный резерв', 'отдельно; счёт им автоматически не пополняется'], ['Комиссии и инфраструктура', 'данные, платформы, челленджи']];
   h += '<div class="inc-g2"><div class="card inc-c"><h2>Разбивка торгового капитала</h2><p class="mut" style="font-size:12px;margin:4px 0 8px">Доли задаёшь ты, вместе должно быть 100%. Дневник ничего не советует.</p>' +
     '<table class="inc-t"><thead><tr><th>Назначение</th><th style="width:90px">Доля, %</th><th class="r">Сумма</th></tr></thead><tbody>' +
-    names.map((n, i) => '<tr><td><b>' + n[0] + '</b><div class="mut" style="font-size:11px">' + n[1] + '</div></td><td><input data-fs="' + i + '" inputmode="decimal" value="' + esc(String(INC.cap.split[i] == null ? '' : INC.cap.split[i])) + '" style="width:80px"></td><td class="r">' + (base ? incM(base * sp[i] / 100) : '—') + '</td></tr>').join('') + '</tbody></table>' +
+    names.map((n, i) => '<tr><td><b>' + n[0] + '</b><div class="mut" style="font-size:11px">' + n[1] + '</div><input data-fr="' + i + '" value="' + esc(INC.cap.rule[i] || '') + '" placeholder="Моё правило доступа: ' + ['пополняю только по плану, не после убытка', 'не трогаю для торговли', 'плачу только запланированное: данные, VPS'][i] + '" style="margin-top:6px;font-size:12px"></td><td><input data-fs="' + i + '" inputmode="decimal" value="' + esc(String(INC.cap.split[i] == null ? '' : INC.cap.split[i])) + '" style="width:80px"></td><td class="r">' + (base ? incM(base * sp[i] / 100) : '—') + '</td></tr>').join('') + '</tbody></table>' +
     '<div class="fin-split">' + sp.map((v, i) => '<i class="c' + i + '" style="width:' + (sum ? v / Math.max(sum, 100) * 100 : 0) + '%"></i>').join('') + '</div>' +
     (Math.abs(sum - 100) < 0.01 ? '<div class="inc-rule ok" style="margin:0">Доли = 100%.' + (base ? ' Рабочий счёт ' + incM(base * sp[0] / 100) + ' · 1R при ' + String(rp).replace('.', ',') + '% = ' + incM(base * sp[0] / 100 * rp / 100) : '') + '</div>'
       : '<div class="inc-rule" style="margin:0">Сумма долей ' + nf(sum, 1) + '%: ' + (sum < 100 ? 'не распределено ' + nf(100 - sum, 1) + '%' : 'перебор на ' + nf(sum - 100, 1) + '%') + '.</div>') + '</div>';
@@ -9849,6 +9864,7 @@ function finCapRender() {
       : '<div class="mut" style="padding:14px 0;font-size:12.5px">Операций пока нет.</div>') + '</div></div>';
   $('#incBody').innerHTML = h;
   $$('#incBody [data-fs]').forEach(el => el.addEventListener('change', () => { INC.cap.split[+el.dataset.fs] = finN(el.value); saveINC(); renderIncome(); }));
+  $$('#incBody [data-fr]').forEach(el => el.addEventListener('change', () => { INC.cap.rule[+el.dataset.fr] = el.value.trim().slice(0, 300); saveINC(); }));
 }
 function finCapAdd() {
   const date = $('#fcDate').value, kind = $('#fcKind').value, amt = Math.abs(finN($('#fcAmt').value)), note = $('#fcNote').value.trim();
@@ -10118,6 +10134,7 @@ function renderBal() {
   let h = '';
   // сегодня
   h += '<div class="card bal-c"><div class="dl-h"><h2 style="margin:0">Сегодня · ' + dFull(today + 'T12:00:00Z') + '</h2><span class="mut" style="font-size:12px">' + (nR === 8 ? '✓ все сферы оценены' : 'оценено ' + nR + ' из 8') + (streak ? ' · серия ' + streak + ' ' + plural(streak, ['день', 'дня', 'дней']) : '') + '</span></div>' +
+    BAL_S.map((x, i) => { const rw = p.rows[i] || {}; return rw.rev && rw.rev <= today && (rw.step || rw.imp) ? '<div class="dcall" style="margin:10px 0 4px"><b>Пора пересмотреть шаг · ' + x[0] + '</b>«' + esc(rw.step || rw.imp) + '» — что изменилось и какой следующий шаг? Запиши в «Плане недели» ниже и поставь новую дату.</div>' : ''; }).join('') +
     (nR < 8 ? '<div class="dcall w" style="margin:10px 0 4px"><b>Напоминание</b>Оцени сферы за сегодня: 1 — сейчас требует внимания, 10 — ощущается устойчиво. Можно и в вечернем разборе «Допуска дня».</div>' : '') +
     (td.step ? '<div class="bal-step"><div><span class="mut">Шаг дня' + (td.i >= 0 && BAL_S[td.i] ? ' · ' + BAL_S[td.i][0] : '') + '</span><b>' + esc(td.step) + '</b></div><div class="bal-sc bal-yn">' + ['Да', 'Частично', 'Нет'].map(v => '<button class="' + (td.done === v ? 'on' : '') + '" onclick="balDone(\'' + v + '\')">' + (v === 'Да' ? 'Сделал' : v) + '</button>').join('') + '</div></div>' : '') +
     '<div class="bal-rows">' + BAL_S.map((x, i) => '<div class="bal-row"><span>' + x[0] + (i === p.focus ? ' <i class="bal-f">фокус</i>' : '') + '</span>' + balScale(i, tr[i] || 0, 'balRate') + '</div>').join('') + '</div></div>';
@@ -10129,15 +10146,17 @@ function renderBal() {
     BAL_S.map((x, i) => { const d = W.avg[i] && P.avg[i] ? W.avg[i] - P.avg[i] : null;
       return '<div class="bal-av' + (i === low ? ' low' : '') + '"><span>' + x[0] + '</span><div class="bal-bar"><i style="width:' + W.avg[i] * 10 + '%"></i></div><b>' + balF(W.avg[i]) + '</b><small class="' + (d == null ? 'mut' : d > 0.05 ? 'up' : d < -0.05 ? 'dn' : 'mut') + '">' + (d == null ? '' : (d > 0 ? '+' : d < 0 ? '−' : '') + nf(Math.abs(d), 1)) + '</small></div>'; }).join('') +
     '<div class="kpis" style="margin:12px 0 0;grid-template-columns:repeat(2,minmax(0,1fr))"><div class="kpi"><div class="k">Среднее</div><div class="v">' + balF(avg) + '</div><div class="x">' + (avg && pavg ? (avg >= pavg ? '+' : '−') + nf(Math.abs(avg - pavg), 1) + ' к прошлой неделе' : 'прошлой недели нет') + '</div></div>' +
-    '<div class="kpi"><div class="k">Требует внимания</div><div class="v" style="font-size:15px">' + (low >= 0 ? BAL_S[low][0] : '—') + '</div><div class="x">самая низкая средняя</div></div></div></div></div>';
+    '<div class="kpi"><div class="k">Требует внимания</div><div class="v" style="font-size:15px">' + (low >= 0 ? BAL_S[low][0] : '—') + '</div><div class="x">самая низкая средняя' + (low >= 0 && low !== p.focus ? ' · <span role="button" style="color:var(--acc2);cursor:pointer" onclick="balFocus(' + low + ')">◎ сделать фокусом</span>' : low >= 0 ? ' · это твой фокус' : '') + '</div></div></div></div></div>';
   // план недели
   h += '<div class="card bal-c"><h2>План недели</h2><p class="mut" style="font-size:12px;margin:4px 0 10px">Не нужно заполнять всё. Выбери фокус-сферу (кнопка ◎) и один шаг на неделю. «✦ идея» подставит пример из банка идей курса.</p>' +
-    '<div class="bal-pl bal-plh"><span>Сфера</span><span>Что хочу улучшить</span><span>Один шаг на неделю</span><span>Когда / как часто</span></div>' +
+    '<div class="bal-pl bal-plh"><span>Сфера</span><span>Что хочу улучшить</span><span>Один шаг на неделю</span><span>Когда / как часто</span><span>Пересмотреть</span></div>' +
     BAL_S.map((x, i) => { const rw = p.rows[i] || {};
-      return '<div class="bal-pl' + (i === p.focus ? ' f' : '') + '"><div><button class="bal-fb' + (i === p.focus ? ' on' : '') + '" title="Фокус недели" onclick="balFocus(' + i + ')">◎</button><b>' + x[0] + '</b><small>неделя ' + balF(W.avg[i]) + (i === p.focus ? ' · фокус' : '') + '</small></div>' +
+      return '<div class="bal-pl' + (i === p.focus ? ' f' : '') + '"><div><button class="bal-fb' + (i === p.focus ? ' on' : '') + '" title="Фокус недели" onclick="balFocus(' + i + ')">◎</button><b>' + x[0] + '</b><small>неделя ' + balF(W.avg[i]) + (i === p.focus ? ' · фокус' : '') + (rw.rev && rw.rev <= today ? ' · <span class="warn">пора пересмотреть</span>' : '') + '</small></div>' +
         '<input value="' + esc(rw.imp || '') + '" placeholder="что хочу улучшить" onchange="balPlanSet(' + i + ',\'imp\',this.value)">' +
         '<div class="bal-st"><input value="' + esc(rw.step || '') + '" placeholder="' + esc(BAL_CK[i].min) + '" onchange="balPlanSet(' + i + ',\'step\',this.value)"><span role="button" onclick="balIdeaRnd(' + i + ')">✦ идея</span></div>' +
-        '<input value="' + esc(rw.when || '') + '" placeholder="пн, ср, пт · 19:30" onchange="balPlanSet(' + i + ',\'when\',this.value)"></div>'; }).join('') + '</div>';
+        '<input value="' + esc(rw.when || '') + '" placeholder="пн, ср, пт · 19:30" onchange="balPlanSet(' + i + ',\'when\',this.value)">' +
+        '<input type="date" value="' + esc(rw.rev || '') + '" title="Дата пересмотра шага" onchange="balPlanSet(' + i + ',\'rev\',this.value);renderBal()">' +
+        (rw.step || rw.imp || rw.nx ? '<div class="bal-nx"><span>Что изменилось / следующий шаг</span><input value="' + esc(rw.nx || '') + '" placeholder="после пересмотра: что получилось и что дальше" onchange="balPlanSet(' + i + ',\'nx\',this.value)"></div>' : '') + '</div>'; }).join('') + '</div>';
   // банк идей
   const ck = BAL_CK[BAL_IDX];
   h += '<div class="card bal-c"><h2>Банк идей и чек-листы</h2><p class="mut" style="font-size:12px;margin:4px 0 10px">Меню для вдохновения, а не обязательный список. Выбери одну идею и адаптируй: что сделаю, когда, какой минимум считается шагом.</p>' +
@@ -10211,7 +10230,8 @@ function balTeamHtml(sp) {
 .bal-av.low{background:rgba(255,159,10,.1);border-radius:8px;padding:5px 8px;margin:0 -8px}
 .bal-av small{font-size:11.5px;text-align:right}.bal-av b{text-align:right}
 .bal-bar{height:8px;border-radius:5px;background:var(--bg3);overflow:hidden}.bal-bar i{display:block;height:100%;background:var(--acc)}
-.bal-pl{display:grid;grid-template-columns:230px minmax(0,1fr) minmax(0,1.2fr) 170px;gap:8px;align-items:center;padding:7px 0;border-bottom:1px dashed var(--line);font-size:13px}
+.bal-nx{grid-column:2/-1;display:flex;gap:8px;align-items:center}.bal-nx input{flex:1;min-width:0}.bal-nx span{font-size:11.5px;color:var(--tx3);white-space:nowrap}
+.bal-pl{display:grid;grid-template-columns:230px minmax(0,1fr) minmax(0,1.2fr) 150px 140px;gap:8px;align-items:center;padding:7px 0;border-bottom:1px dashed var(--line);font-size:13px}
 .bal-pl.f{background:rgba(10,132,255,.08);border-radius:10px;padding:7px 8px;margin:0 -8px}
 .bal-plh{font-size:11px;color:var(--tx3);border-bottom:1px solid var(--line)}
 .bal-pl>div:first-child{display:grid;grid-template-columns:30px 1fr;align-items:center;column-gap:6px}.bal-pl>div:first-child small{grid-column:2;color:var(--tx3);font-size:11px}
@@ -10223,7 +10243,7 @@ function balTeamHtml(sp) {
 .dseg.bal-d10 label span{min-width:24px;padding:4px 5px;text-align:center}
 .bal-dr>span{width:84px}
 .bal-tm{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.bal-tm span{font-size:11.5px;padding:2px 8px;border-radius:20px;background:var(--bg3);color:var(--tx2)}.bal-tm span.lo{background:rgba(255,159,10,.16);color:var(--warn)}
-@media(max-width:1000px){.bal-g2{grid-template-columns:1fr}.bal-pl{grid-template-columns:1fr}.bal-plh{display:none}}`;
+@media(max-width:1000px){.bal-g2{grid-template-columns:1fr}.bal-pl{grid-template-columns:1fr}.bal-plh{display:none}.bal-nx{grid-column:1}}`;
   document.head.appendChild(css);
   const nav = document.getElementById('nav'), after = nav && nav.querySelector('button[data-p="nb"]');
   if (after && !nav.querySelector('button[data-p="bal"]')) { const b = document.createElement('button'); b.dataset.p = 'bal'; b.innerHTML = '<span class="ic">◎</span>Баланс'; b.onclick = () => go('bal'); after.parentNode.insertBefore(b, after.nextSibling); }
@@ -10707,6 +10727,135 @@ function grPdfHtml() {
 })();
 var GR_READY = true;
 if (typeof currentPage !== 'undefined') { if (currentPage === 'grat') renderGrat(); else if (currentPage === 'disc' && typeof renderDisc === 'function') { try { renderDisc(); } catch (e) {} } }
+
+/* =================== ЦЕЛЬ ДНЯ, ПРИОРИТЕТЫ, КОНТЕКСТ И ОТМЕНА; СВОДКА ДИСЦИПЛИНЫ ЗА ПЕРИОД =================== */
+/* Хранится в DSC.days[дата].day: goal — цель торгового процесса, pri: [{ t, s }] — до трёх приоритетов со статусом,
+   ctx — контекст M15 / план, cnc — условие отмены. Статусы меняются днём («Мой день») и вечером (разбор).
+   Наставнику: утро — внутри mx.day, текущие статусы — отдельным полем дня tk. */
+var DX_ST = ['Не начато', 'В процессе', 'Готово', 'Перенесено'];
+var DX_PH = ['Подготовить план и границы торгового окна', 'Закрыть терминал вовремя', 'По желанию'];
+function dxCarry(date) {      // «Перенесено» из последнего дня с приоритетами — подставить сегодня
+  const ks = Object.keys(DSC.days || {}).filter(k => k < date && ((DSC.days[k].day || {}).pri || []).length).sort();
+  if (!ks.length) return [];
+  return DSC.days[ks[ks.length - 1]].day.pri.filter(p => p.s === 'Перенесено').map(p => p.t).slice(0, 3);
+}
+function dxGoalHtml(date) {
+  const cr = dxCarry(date);
+  return '<div class="dblk"><h3>Цель и приоритеты дня</h3><div class="dh">Цель — про процесс, а не про деньги. Приоритеты — до трёх, по желанию; статус отметишь днём в «Мой день» или вечером в разборе.' + (cr.length ? ' Перенесённое со вчера подставлено.' : '') + '</div>' +
+    '<input data-i="goal" placeholder="Следовать своему плану; не искать сделку без своих условий">' +
+    [0, 1, 2].map(j => '<div class="wins-i dx-pi"><span>' + (j + 1) + '</span><input data-i="p' + j + '" value="' + esc(cr[j] || '') + '" placeholder="' + esc(DX_PH[j]) + '"></div>').join('') + '</div>';
+}
+function dxCtxHtml() {
+  return '<div class="dblk" id="dsCtx"><h3>Контекст и условие отмены</h3><div class="dh">На сегодня, своими словами. Общие правила — в «Моём протоколе».</div>' +
+    '<div class="field" style="margin:0 0 8px"><label>Контекст M15 / план</label><textarea data-i="ctx" rows="2" placeholder="Сверить контекст, свой сценарий и уровни до окна"></textarea></div>' +
+    '<div class="field" style="margin:0"><label>Условие отмены · когда не торгую</label><textarea data-i="cnc" rows="2" placeholder="Если нет моих условий или сработала отмена — не вхожу"></textarea></div></div>';
+}
+function dxRead(box, x) {
+  const g = dVal(box, 'goal'); if (g) x.goal = g.slice(0, 300);
+  const pri = [0, 1, 2].map(j => dVal(box, 'p' + j)).filter(Boolean).map(t => ({ t: t.slice(0, 200), s: 'Не начато' })); if (pri.length) x.pri = pri;
+  if (x.mode === 'trade') { const c = dVal(box, 'ctx'), n = dVal(box, 'cnc'); if (c) x.ctx = c.slice(0, 500); if (n) x.cnc = n.slice(0, 500); }
+}
+function dxHas(x) { return !!(x && (x.goal || x.ctx || x.cnc || (x.pri || []).length)); }
+function dxStCls(s) { return s === 'Готово' ? 'up' : s === 'Перенесено' ? 'warn' : s === 'В процессе' ? 'acc' : 'mut'; }
+function dxMyDayHtml(date, x) {
+  if (!dxHas(x)) return '';
+  return (x.goal ? '<div class="dx-goal"><span>Цель дня</span>' + esc(x.goal) + '</div>' : '') +
+    ((x.pri || []).length ? '<div class="dx-pl">' + x.pri.map((p, j) => '<div class="dx-pr"><b>' + (j + 1) + '</b><div>' + esc(p.t) + '</div><div class="dx-ss">' +
+      DX_ST.map(s => '<button class="' + (p.s === s ? 'on ' + dxStCls(s) : '') + '" onclick="dxPri(\'' + date + '\',' + j + ',\'' + s + '\')">' + s + '</button>').join('') + '</div></div>').join('') + '</div>' : '') +
+    (x.ctx ? '<div class="dx-cx"><span>Контекст M15 / план</span>' + esc(x.ctx).replace(/\n/g, '<br>') + '</div>' : '') +
+    (x.cnc ? '<div class="dx-cx"><span>Условие отмены</span>' + esc(x.cnc).replace(/\n/g, '<br>') + '</div>' : '');
+}
+var dxPushT = 0;
+function dxTk(date) { const p = ((DSC.days[date] || {}).day || {}).pri; return p && p.length ? p.map(q => ({ t: q.t, s: q.s })) : null; }
+function dxPush(date) {
+  clearTimeout(dxPushT);
+  dxPushT = setTimeout(() => { try { const tk = dxTk(date); if (tk && dscSrv() && dscTeam()) dscCall('/d/day/put', { date, patch: { tk } }).catch(() => {}); } catch (e) {} }, 1200);
+}
+function dxPri(date, j, s) {
+  const p = (((DSC.days[date] || {}).day || {}).pri || [])[j]; if (!p) return;
+  p.s = s; saveDSC(); markDirty(); dxPush(date); renderDisc(true);
+}
+/* вечер: статусы приоритетов того дня */
+function dxEveHtml(date) {
+  const x = (DSC.days[date] || {}).day || {}, n = 'dx' + date.replace(/-/g, '');
+  if (!x.goal && !(x.pri || []).length) return '';
+  return '<div class="dblk"><h3>Цель и приоритеты дня</h3>' + (x.goal ? '<div class="dh">Цель: ' + esc(x.goal) + '</div>' : '') +
+    (x.pri || []).map((p, j) => '<div class="dyn"><div>' + esc(p.t) + '</div>' + dSeg('ps' + j, DX_ST, n + 'ps' + j, 'dseg', p.s) + '</div>').join('') + '</div>';
+}
+function dxEveRead(box, date) {
+  const x = (DSC.days[date] || {}).day; if (!x || !(x.pri || []).length) return;
+  x.pri.forEach((p, j) => { const v = dVal(box, 'ps' + j); if (DX_ST.includes(v)) p.s = v; });
+}
+/* наставнику */
+function dxTeamHtml(x, tk) {
+  x = x || {}; const pri = Array.isArray(tk) && tk.length ? tk : (x.pri || []);
+  if (!x.goal && !pri.length && !x.ctx && !x.cnc) return '';
+  return (x.goal ? '<div><span class="mut">Цель дня:</span> ' + esc(x.goal) + '</div>' : '') +
+    (pri.length ? '<div><span class="mut">Приоритеты:</span> ' + pri.map((p, j) => (j + 1) + '. ' + esc(p.t) + ' <span class="' + dxStCls(p.s) + '">' + esc(p.s || 'Не начато') + '</span>').join(' · ') + '</div>' : '') +
+    (x.ctx ? '<div><span class="mut">Контекст M15 / план:</span> ' + esc(x.ctx) + '</div>' : '') +
+    (x.cnc ? '<div><span class="mut">Условие отмены:</span> ' + esc(x.cnc) + '</div>' : '');
+}
+/* ---------- Аналитика: дисциплина за период ---------- */
+function dxAdd(d, n) { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); }
+function dxRange(arr) {
+  const r = $('#anRange').value, today = dscToday(), td = arr.map(t => dOnly(t.openTime || t.closeTime)).filter(k => /^\d{4}-\d\d-\d\d$/.test(k)).sort();
+  if (r === 'custom') { const f = $('#anFrom').value, t = $('#anTo').value; return [f || td[0] || dxAdd(today, -29), t && t < today ? t : today]; }
+  const ts = TR.map(tTime).filter(v => v > 0), last = ts.length ? dOnly(new Date(Math.max(...ts)).toISOString()) : today;
+  if (r === 'all') { const ks = Object.keys(DSC.days || {}).sort(); const a = [ks[0], td[0]].filter(Boolean).sort()[0] || today; return [a, today > last ? today : last]; }
+  return [dxAdd(last, 1 - (+r || 1)), last];
+}
+function dxPct(a, b) { return b ? Math.round(a / b * 100) : null; }
+function dxDiscRender(arr) {
+  const box = $('#dxKpis'); if (!box) return;
+  const [from, to] = dxRange(arr), days = [], trDays = new Set(arr.map(t => dOnly(t.openTime || t.closeTime)));
+  for (let k = from, i = 0; k <= to && i < 4000; k = dxAdd(k, 1), i++) days.push(k);
+  let prepN = 0, prepD = 0, rbY = 0, rbN = 0, raY = 0, raN = 0, tkD = 0, tkN = 0, tkP = 0, spY = 0, spN = 0, devN = 0;
+  const S4 = { sleep: [], en: [], st: [], fo: [] }, why = {};
+  days.forEach(k => {
+    const D = (DSC.days || {})[k] || {}, x = D.day || {}, e = D.eve || {};
+    if ((trDays.has(k) || x.mode === 'trade') && (!DSC.since || k >= DSC.since)) { prepN++; if (D.morning) prepD++; }
+    Object.values(x.rb || {}).forEach(v => { if (v === 'Да') { rbY++; rbN++; } else if (v === 'Нет') rbN++; });
+    Object.values(e.rit || {}).forEach(v => { if (v === 'Да') { raY++; raN++; } else if (v === 'Нет') raN++; });
+    (x.pri || []).forEach(p => { tkN++; if (p.s === 'Готово') tkD++; else if (p.s === 'Перенесено') tkP++; });
+    Object.keys(S4).forEach(q => { if (x[q] > 0) S4[q].push(+x[q]); });
+    if (e.dev && e.dev.why) { devN++; why[e.dev.why] = (why[e.dev.why] || 0) + 1; }
+    const b = (typeof BAL !== 'undefined' && BAL.days) ? BAL.days[k] : null; if (b && b.step) { spN++; if (b.done === 'Да') spY++; }
+  });
+  const pl = arr.filter(t => t.plan === 'Да' || t.plan === 'Нет'), plY = pl.filter(t => t.plan === 'Да').length;
+  const mi = arr.filter(t => (t.mistakes || []).length).length;
+  let wk = 0, wo = 0; arr.forEach(t => { const g = winTag(t); if (g) { wk++; if (g.out) wo++; } });
+  const avg = a => a.length ? a.reduce((s, v) => s + v, 0) / a.length : 0;
+  const pc = (v, inv) => v == null ? '' : inv ? (v === 0 ? 'up' : v <= 20 ? 'warn' : 'dn') : (v >= 80 ? 'up' : v >= 50 ? 'warn' : 'dn');
+  const tile = (k, v, inv, x) => [k, v == null ? '—' : v + '%', pc(v, inv), x];
+  const topWhy = Object.keys(why).sort((a, b) => why[b] - why[a])[0];
+  const K = [
+    tile('Следование плану', dxPct(plY, pl.length), false, pl.length ? 'отмечено ' + pl.length + ' из ' + nTrades(arr.length) : 'отметь «Следовал плану?» в сделке'),
+    tile('Нарушения правил', arr.length ? dxPct(mi, arr.length) : null, true, arr.length ? mi + ' ' + plural(mi, ['сделка', 'сделки', 'сделок']) + ' с ошибками дисциплины' : 'нет сделок'),
+    tile('Входы вне окна', wk ? dxPct(wo, wk) : null, true, wk ? wo + ' из ' + wk + ' с заданным окном' : 'окно не задано'),
+    tile('Подготовка к сессии', dxPct(prepD, prepN), false, prepN ? 'утренний чек-лист: ' + prepD + ' из ' + prepN + ' ' + plural(prepN, ['торгового дня', 'торговых дней', 'торговых дней']) : 'торговых дней нет'),
+    tile('Ритуал до торговли', dxPct(rbY, rbN), false, rbN ? '«Да» в ' + rbY + ' из ' + rbN + ' ответов' : 'нет ответов'),
+    tile('Ритуал после торговли', dxPct(raY, raN), false, raN ? '«Да» в ' + raY + ' из ' + raN + ' ответов' : 'нет ответов'),
+    tile('Выполнение задач', dxPct(tkD, tkN), false, tkN ? 'готово ' + tkD + ' из ' + tkN + (tkP ? ', перенесено ' + tkP : '') : 'приоритетов нет'),
+    tile('Шаг по сфере', dxPct(spY, spN), false, spN ? 'сделано ' + spY + ' из ' + spN + ' шагов' : 'шагов нет'),
+    ['Состояние утром', S4.sleep.length ? nf(avg(S4.sleep), 1) + ' ч' : '—', '', S4.en.length || S4.st.length || S4.fo.length ? 'сон · энергия ' + (S4.en.length ? nf(avg(S4.en), 1) : '—') + ' · стресс ' + (S4.st.length ? nf(avg(S4.st), 1) : '—') + ' · фокус ' + (S4.fo.length ? nf(avg(S4.fo), 1) : '—') : 'средний сон; оценок нет'],
+    ['Дни с отклонением', devN ? String(devN) : '0', devN ? 'warn' : 'up', topWhy ? 'чаще всего: ' + topWhy : 'причин не записано']
+  ];
+  const sub = $('#dxSub'); if (sub) sub.textContent = dFull(from + 'T12:00:00Z') + ' — ' + dFull(to + 'T12:00:00Z') + ' · ' + days.length + ' ' + plural(days.length, ['день', 'дня', 'дней']) + '. Доли считаются только по заполненным отметкам: пустое не считается ни «да», ни «нет».';
+  box.innerHTML = K.map(k => '<div class="kpi"><div class="k">' + k[0] + '</div><div class="v ' + k[2] + '">' + k[1] + '</div><div class="x">' + esc(k[3]) + '</div></div>').join('');
+}
+(function () {
+  const css = document.createElement('style');
+  css.textContent = `.dx-pi span{background:var(--acc)!important;color:#fff!important}
+.dx-goal,.dx-cx{font-size:13px;line-height:1.55;margin-top:8px}.dx-goal span,.dx-cx span{display:block;font-size:11.5px;color:var(--tx3)}.dx-goal{font-weight:600}
+.dx-pl{margin-top:8px}.dx-pr{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 0;border-bottom:1px dashed var(--line);font-size:13px}.dx-pr:last-child{border-bottom:0}
+.dx-pr>b{width:22px;height:22px;border-radius:50%;background:var(--bg3);font-size:12px;display:inline-flex;align-items:center;justify-content:center}
+.dx-ss{display:inline-flex;flex-wrap:wrap;gap:2px;background:var(--bg);border-radius:9px;padding:2px}.dx-ss button{border:0;background:none;color:var(--tx3);font-size:11.5px;padding:4px 8px;border-radius:7px;cursor:pointer}
+.dx-ss button.on{background:var(--bg3);color:var(--tx)}.dx-ss button.on.up{color:var(--up)}.dx-ss button.on.warn{color:var(--warn)}.dx-ss button.on.acc{color:var(--acc2)}
+@media(max-width:640px){.dx-pr{grid-template-columns:22px minmax(0,1fr)}.dx-ss{grid-column:2}}`;
+  document.head.appendChild(css);
+})();
+var DX_READY = true;
+if (typeof currentPage !== 'undefined') { if (currentPage === 'disc' && typeof renderDisc === 'function') { try { renderDisc(); } catch (e) {} } else if (currentPage === 'stats' && typeof renderStats === 'function') { try { renderStats(); } catch (e) {} } }
 
 </script>
 </body>
