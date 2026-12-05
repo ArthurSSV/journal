@@ -1232,6 +1232,10 @@ body.light .thsw{background:#e9e9ee}body.light .thsw span{color:#6e6e73}body.lig
       </div>
       <div id="nbBody"></div>
     </section>
+    <section class="page" id="p-bal">
+      <div class="row" style="justify-content:space-between;margin-bottom:14px;align-items:flex-end"><div><h1>Баланс</h1><div class="sub" id="balSub">—</div></div></div>
+      <div id="balBody"></div>
+    </section>
     <section class="page" id="p-circ">
       <div class="row" style="justify-content:space-between;margin-bottom:14px">
         <div><h1>Дневник кружков</h1><div class="sub" id="circSub">Один кружок — одна сделка за день</div></div>
@@ -7057,7 +7061,7 @@ async function buildBackup(withKb) {
     if (d.markup) for (const t of TFS) for (const s of ((d.markup[t[0]] || {}).shots || [])) { const x = await getShot(s); if (x) shots[s] = x; }
     if (d.trades) for (const t of d.trades) for (const s of (t.shots || [])) { const x = await getShot(s); if (x) shots[s] = x; }
   }
-  const out = { v: 3, saved: Date.now(), accounts: ACC, trades, journal: JR, quotes: QS, reviews: RV, profile: PROF, kbList: KB, kbFolders: KBF, circles: CIRC, ct: { conn: CT.conn, links: CT.links, last: CT.last, tz: CT.tz, auto: CT.auto, from: CT.from, accounts: CT.accounts, clientId: CT.clientId }, nb: (typeof NB !== 'undefined') ? NB : undefined, start: (typeof ST !== 'undefined') ? ST : undefined, income: (typeof INC !== 'undefined') ? INC : undefined, ui: (typeof UI !== 'undefined') ? UI : undefined, disc: (typeof DSC !== 'undefined') ? { on: DSC.on, since: DSC.since, days: DSC.days, cfg: DSC.cfg } : undefined, shots };
+  const out = { v: 3, saved: Date.now(), accounts: ACC, trades, journal: JR, quotes: QS, reviews: RV, profile: PROF, kbList: KB, kbFolders: KBF, circles: CIRC, ct: { conn: CT.conn, links: CT.links, last: CT.last, tz: CT.tz, auto: CT.auto, from: CT.from, accounts: CT.accounts, clientId: CT.clientId }, nb: (typeof NB !== 'undefined') ? NB : undefined, start: (typeof ST !== 'undefined') ? ST : undefined, income: (typeof INC !== 'undefined') ? INC : undefined, bal: (typeof BAL !== 'undefined') ? BAL : undefined, ui: (typeof UI !== 'undefined') ? UI : undefined, disc: (typeof DSC !== 'undefined') ? { on: DSC.on, since: DSC.since, days: DSC.days, cfg: DSC.cfg } : undefined, shots };
   if (withKb) {
     out.kbFiles = {};
     for (const f of KB) {
@@ -7082,6 +7086,7 @@ async function applyBackup(d) {
     if (d.nb && typeof NB !== 'undefined') { Object.assign(NB, d.nb); localStorage.setItem(LS_NB, JSON.stringify(NB)); }
     if (d.start && typeof ST !== 'undefined') { ST = d.start; localStorage.setItem(LS_ST, JSON.stringify(ST)); }
     if (d.income && typeof INC !== 'undefined') { INC = d.income; INC.ops = INC.ops || []; INC.skip = INC.skip || []; localStorage.setItem(LS_INC, JSON.stringify(INC)); }
+    if (d.bal && typeof BAL !== 'undefined') { BAL = d.bal; balInit(); localStorage.setItem(LS_BAL, JSON.stringify(BAL)); }
     if (d.ui && typeof UI !== 'undefined') { UI = d.ui; UI.hide = UI.hide || []; UI.dhide = UI.dhide || []; localStorage.setItem(LS_UI, JSON.stringify(UI)); if (typeof uiNavApply === 'function') uiNavApply(); }
     if (d.ct) { const keep = CT.conn; Object.assign(CT, d.ct); if (!CT.conn && keep && !('conn' in d.ct)) CT.conn = keep; saveCT(); }
     if (d.kbFiles) {
@@ -8534,9 +8539,10 @@ async function dscSubmit(kind, date) {
   if (kind === 'evening') { const w = $$('#dsc_wins input').map(x => x.value.trim()).filter(Boolean); if (w.length) d.wins = w; else delete d.wins; }
   // «День целиком»: необязательные поля утра и вечера
   let extra = {};
-  if (kind === 'morning') { const x = dayRead(); if (x) d.day = x; const fx = dayLastFix(date); extra = { mx: { day: d.day || null, ans, fix: fx ? fx.fix : '' } }; }
+  if (window.BAL_READY) { try { if (kind === 'morning') balFromMorning(date); else balFromEvening(date); extra.sp = balSp(date); } catch (e) {} }
+  if (kind === 'morning') { const x = dayRead(); if (x) d.day = x; const fx = dayLastFix(date); extra = Object.assign(extra, { mx: { day: d.day || null, ans, fix: fx ? fx.fix : '' } }); }
   if (kind === 'evening') { const e = dayEveRead(date); if (e) d.eve = e; else delete d.eve;
-    extra = { ex: Object.assign({ ans, wins: d.wins || [], out: dayTrades(date).filter(t => (winTag(t) || {}).out).length }, d.eve || {}) }; }
+    extra = Object.assign(extra, { ex: Object.assign({ ans, wins: d.wins || [], out: dayTrades(date).filter(t => (winTag(t) || {}).out).length }, d.eve || {}) }); }
   saveDSC(); markDirty();
   if (kind === 'evening' && extra.ex.grat) extra.ex.gs = gratStats().streak;
   if (dscSrv()) { try { await dscCall('/d/day/put', { date, patch: Object.assign({ [kind]: true, log: kind === 'morning' ? 'Утренний чек-лист заполнен' : 'Разбор дня ' + date.split('-').reverse().join('.') + ' заполнен' }, extra) }); } catch (e) { toast('Сохранено на устройстве, сервер недоступен'); } }
@@ -8606,13 +8612,14 @@ function renderDisc(force) {
     if (d.morning && !d.evening && r.accs.some(a => a.n))
       h += '<div class="card" style="margin-bottom:14px"><h2>Разбор сегодняшнего дня</h2><p class="mut" style="font-size:12px;margin:4px 0 10px">Сделай вечером — тогда завтра утром сразу откроется чек-лист.</p>' + goalsPlanFact(today) + dscForm('dsc_evening', cfg.evening, today) + dayEveningHtml(today) + winsForm(today) +
         '<button class="btn" onclick="dscSubmit(\'evening\',\'' + today + '\')">Сохранить разбор</button></div>';
+    if (window.BAL_READY && d.morning) { const nb = balRated(today); if (nb < 8) h += '<div class="dcall w" style="margin-bottom:14px"><b>Баланс · оцени сферы за сегодня</b>Оценено ' + nb + ' из 8. Можно в разборе дня или сразу в разделе. <span role="button" class="btn sm" style="margin-left:6px" onclick="go(\'bal\')">Открыть «Баланс»</span></div>'; }
     h += winsCard() + gratCard();
     const log = (d.log || []).slice().reverse();
     if (log.length) h += '<div class="card" style="margin-bottom:14px"><h2>События дня</h2>' + log.map(x => '<div style="font-size:12.5px;padding:3px 0"><span class="mut">' + new Date(x.at).toTimeString().slice(0, 5) + '</span> · ' + esc(x.t) + '</div>').join('') + '</div>';
   }
   h += '<div class="card"><h2>Команда</h2>';
   if (!dscSrv()) h += '<p class="mut" style="font-size:12.5px;margin-top:6px">Чтобы вступить в команду наставника, войди через Google: Настройки → Google Диск.</p>';
-  else if (team) h += '<p style="font-size:13px;margin:6px 0">«' + esc(team.name) + '» · наставник ' + esc(team.mentorEmail || '') + '</p><p class="mut" style="font-size:12px;margin-bottom:10px">Наставник видит статус допуска, проценты просадки, результат недели в R и число сделок, ответы повторного допуска, утренний чек-лист (режим, состояние, окно, план дня) и вечерний разбор (ритуал, отклонения, изменение на завтра, благодарность и успехи). Сделки и суммы — нет.</p><button class="btn sm" onclick="dscLeave()">Выйти из команды</button>';
+  else if (team) h += '<p style="font-size:13px;margin:6px 0">«' + esc(team.name) + '» · наставник ' + esc(team.mentorEmail || '') + '</p><p class="mut" style="font-size:12px;margin-bottom:10px">Наставник видит статус допуска, проценты просадки, результат недели в R и число сделок, оценки сфер «Баланса», ответы повторного допуска, утренний чек-лист (режим, состояние, окно, план дня) и вечерний разбор (ритуал, отклонения, изменение на завтра, благодарность и успехи). Сделки и суммы — нет.</p><button class="btn sm" onclick="dscLeave()">Выйти из команды</button>';
   else h += '<p class="mut" style="font-size:12.5px;margin:6px 0 10px">Есть код от наставника? Вступи в команду — правила допуска будет задавать он.</p><div class="row" style="gap:6px;max-width:380px;flex-wrap:nowrap"><input id="dscCode" placeholder="Код, например K7M2QX" style="text-transform:uppercase"><button class="btn pri" onclick="dscJoin()">Вступить</button></div>';
   if (dscActive() && !team) h += '<div style="margin-top:12px"><button class="btn sm" onclick="dscEnable(false)">Выключить режим допуска</button></div>';
   h += '</div>';
@@ -8722,6 +8729,7 @@ function dayMorningHtml(date) {
       '<div class="row" style="gap:8px">' + tm('w0a', (w[0] || [])[0]) + '<span class="mut">—</span>' + tm('w0b', (w[0] || [])[1]) + '<span class="mut" style="margin:0 4px">и</span>' + tm('w1a', (w[1] || [])[0]) + '<span class="mut">—</span>' + tm('w1b', (w[1] || [])[1]) + '</div></div>' +
     '<div class="dblk"><h3>План дня вне рынка</h3><div class="dh">По строке на блок: «время — занятие». Рынок — один рабочий блок, а не весь день.</div>' +
       '<textarea data-i="sched" rows="3" placeholder="07:00 — завтрак, зарядка&#10;13:30 — прогулка после окна&#10;19:00 — семья, без графиков"></textarea></div>' +
+    (window.BAL_READY ? balMorningHtml(date) : '') +
     '<div class="dblk"><h3>Чек-лист</h3></div></div>';
 }
 function dVal(box, i) {
@@ -8775,7 +8783,8 @@ function dayEveningHtml(date) {
       '<div class="field" style="margin:10px 0 0"><label>Одно изменение на завтра</label><textarea data-i="fix" rows="2" placeholder="В 18:00 закрываю терминал и ставлю таймер"></textarea></div></div>' +
     '<div class="dblk"><h3>Благодарность</h3><div class="dh">1–3 вещи, не про торговлю. Успехи дня — отдельно, ниже.</div>' +
       [0, 1, 2].map(j => '<div class="wins-i grat-i"><span>' + (j + 1) + '</span><input data-i="g' + j + '" placeholder="' + ['Спокойное утро с семьёй', 'За что ещё благодарен сегодня', 'По желанию'][j] + '"></div>').join('') +
-      '<div class="field" style="margin:8px 0 0"><label>Хороший момент вне рынка</label><input data-i="good" placeholder="Прогулка после окна"></div></div></div>';
+      '<div class="field" style="margin:8px 0 0"><label>Хороший момент вне рынка</label><input data-i="good" placeholder="Прогулка после окна"></div></div>' +
+    (window.BAL_READY ? balEveningHtml(date) : '') + '</div>';
 }
 function dayEveRead(date) {
   const box = $('#dsc_eve_' + date); if (!box) return null;
@@ -9011,7 +9020,7 @@ async function renderTeam(refresh) {
       '<div><span class="mut">Разбор накануне</span><b class="' + (p.evening ? 'up' : 'mut') + '">' + (p.evening ? '✓' : '—') + '</b></div>' +
       accs.map(a => '<div><span class="mut">' + esc(a.name) + '</span><b class="' + (a.stop || a.wk || a.mt ? 'dn' : a.pct < 0 ? 'warn' : 'up') + '">' + (a.pct > 0 ? '+' : '') + nf(a.pct, 2) + '%</b><span class="mut" style="font-size:11px">лимит −' + nf(a.lim, 1) + '% · ' + a.trades + (a.tm ? ' из ' + a.tm : '') + ' сд.' + (a.stop2 ? ' · стоп до завтра' : a.stop ? ' · стоп' : '') + (a.mt ? ' · лимит сделок' : '') + '</span>' +
         (a.wr != null ? '<span class="' + (a.wk ? 'dn' : 'mut') + '" style="font-size:11px;display:block">неделя ' + rTxt(+a.wr || 0) + (a.wl ? ' из −' + nf(a.wl, 1) + 'R' : '') + (a.wk ? ' · стоп до понедельника' : '') + '</span>' : '') + '</div>').join('') + '</div>' +
-      teamDayHtml(d, p, TB.date) +
+      teamDayHtml(d, p, TB.date) + (window.BAL_READY && d.sp ? balTeamHtml(d.sp) : '') +
       ((d.re || []).length ? '<div class="teamre"><b style="font-size:12.5px">Повторный допуск: ' + d.re.length + '</b>' + d.re.map(x => '<div class="mut" style="font-size:11.5px;margin-top:6px">' + new Date(x.at).toTimeString().slice(0, 5) + ' · ' + esc((d.accs && d.accs[x.acc] && d.accs[x.acc].name) || '') + '</div>' + (x.ans || []).map(q => '<div style="font-size:12.5px;margin:2px 0"><span class="mut">' + esc(q.q.replace(/:\s*$/, '')) + ':</span> ' + esc(q.a) + '</div>').join('')).join('') + '</div>' : '') +
       '<div style="text-align:right;margin-top:6px"><button class="btn sm" style="color:var(--dn)" onclick="teamKick(\'' + r.sub + '\',\'' + esc(r.email) + '\')">Удалить из команды</button></div></div>';
   }).join('') : '<div class="card mut" style="margin-bottom:10px">Пока никого. Отправь трейдерам код — они вводят его в «Допуск дня → Команда».</div>';
@@ -10014,6 +10023,186 @@ function uiSetFill() {
   uiNavApply(); uiDashApply();
   if (UI.hide.includes(currentPage)) go('dash');
 })();
+
+/* ===== «Баланс» (этап 3 по Excel «Матрёшка»): 8 сфер жизни — оценки каждый день, колесо недели, план недели, банк идей =====
+   fxj.bal.v1: BAL.plan = { focus: индекс сферы или -1, rows: [{ imp, step, when }] × 8, at }, BAL.days[дата] = { i, step, done, r: [8 оценок 1–10, 0 — нет], a, at }
+   Это личная рефлексия, а не торговый сигнал; на допуск не влияет. Наставнику уходит поле sp дня (/d/day/put). */
+const LS_BAL = 'fxj.bal.v1';
+let BAL = (() => { try { return JSON.parse(localStorage.getItem(LS_BAL)) || null; } catch (e) { return null; } })() || {};
+function balInit() { BAL.plan = BAL.plan || { focus: -1, rows: [] }; for (let i = 0; i < 8; i++) BAL.plan.rows[i] = BAL.plan.rows[i] || {}; BAL.days = BAL.days || {}; }
+balInit();
+function saveBAL() { localStorage.setItem(LS_BAL, JSON.stringify(BAL)); if (typeof markDirty === 'function') markDirty(); }
+const BAL_S = [['Здоровье и сон', 'Здоровье'], ['Энергия и движение', 'Энергия'], ['Эмоциональное состояние', 'Эмоции'], ['Семья и отношения', 'Семья'], ['Отдых и восстановление', 'Отдых'], ['Развитие и обучение', 'Развитие'], ['Торговая дисциплина', 'Дисциплина'], ['Финансовая устойчивость', 'Финансы']];
+const BAL_IDEAS = [["Подготовить привычный завтрак или перекус заранее.","Поставить воду или любимый напиток рядом с рабочим местом.","Выбрать удобное время завершения экранов вечером.","Подготовить спальню к отдыху: проветрить или убрать лишнее.","Добавить короткую разминку, подходящую самочувствию.","Выйти на дневной свет на несколько минут.","Записать время сна и утреннее самочувствие без самооценки.","Запланировать спокойную паузу на еду вдали от графиков.","Подготовить одежду или вещи на утро, чтобы снизить спешку.","Выбрать один привычный способ восстановиться после насыщенного дня."],["Встать из-за экрана между рабочими блоками.","Выйти на короткую прогулку в удобном темпе.","Сделать мягкую разминку по самочувствию.","Поставить напоминание о паузе от сидения.","Выбрать лестницу или пеший маршрут, если это уместно и безопасно.","Провести один перерыв без телефона и графиков.","Отметить время дня, когда обычно легче сосредоточиться.","Добавить движение в обычное поручение или дорогу.","Провести несколько минут на свежем воздухе.","Выбрать активность для отдыха, которая действительно нравится."],["Перед важным решением назвать своё состояние одним словом.","В конце дня записать одно событие, которое повлияло на настроение.","Сделать короткую паузу перед реакцией на напряжённое сообщение.","Записать, что сегодня помогло вернуться к спокойному темпу.","Выделить несколько минут тишины без новостей и графиков.","Отметить свой ранний сигнал усталости или спешки.","Сформулировать одну личную границу на сегодня.","Заранее выбрать безопасное действие, если станет слишком напряжённо.","Попросить близкого человека просто выслушать, если это нужно.","Записать один небольшой момент, который вызвал благодарность."],["Договориться о времени вместе без телефонов.","Спросить близкого человека, как прошёл его день, и выслушать.","Написать или позвонить родственнику, с которым давно не общались.","Заранее согласовать семейные планы и бытовые обязанности.","Поблагодарить близкого за конкретный поступок.","Разделить обычное домашнее дело, если это подходит семье.","Запланировать совместную прогулку или простое занятие.","Уточнить у близких, когда им удобно провести время вместе.","Устроить один приём пищи без торговых разговоров и экранов.","Записать идею семейного досуга на выходные."],["Закрыть терминал в заранее выбранное личное время.","Выйти на прогулку после рабочего блока.","Оставить один вечерний блок без задач и графиков.","Вернуться к хобби хотя бы на короткое время.","Сделать перерыв от экрана после торгового окна.","Послушать музыку или аудиокнигу без параллельной работы.","Запланировать спокойный отдых, который не требует покупок.","Оставить в расписании свободный промежуток без обязательств.","Выбрать один небольшой ритуал перехода от работы к вечеру.","Провести время с близкими или в одиночестве — как сейчас лучше восстанавливает."],["Прочитать несколько страниц или пройти короткий урок.","Записать один вывод, который можно проверить на практике.","Выделить короткий блок на тренировку выбранного навыка.","Разобрать одну заметку или материал, который давно отложен.","Задать себе один вопрос по теме и найти на него ответ.","Объяснить изученную идею своими словами.","Выбрать следующий небольшой учебный шаг вместо большого списка.","Повторить материал, который уже изучали.","Найти применение одной новой идеи в реальном деле.","В конце недели отметить, что стало понятнее и что изучать дальше."],["Перед сессией открыть свой протокол и прочитать выбранное правило.","До окна записать собственный сценарий и условие отмены.","Сверить личное торговое окно и заранее запланированное время окончания.","Перед входом проверить собственные критерии сетапа.","Оставить сделку пропущенной, если личные условия не выполнены.","После сессии зафиксировать сделку по фактам, а не по памяти.","Отметить одно соблюдённое правило независимо от P&L.","Закрыть платформу по собственному времени.","Если план неясен, выбрать паузу или наблюдение по своему протоколу.","На недельном обзоре проверить один процессный эксперимент."],["Записать фактический денежный поток по соответствующему плану.","Сверить текущие расходы с собственным месячным планом.","Проверить, не смешались ли личные деньги и торговый капитал.","Просмотреть подписки и отметить те, которыми больше не пользуетесь.","Перед необязательной покупкой взять паузу и вернуться к решению позже.","Собрать чеки или выписки для спокойной сверки бюджета.","Определить одну финансовую цель своими словами, без чужих нормативов.","Проверить комиссию или регулярный платёж и записать факт.","Обновить план накопления по своей ситуации, не меняя доли автоматически.","Перед переводом средств перечитать собственный финансовый план."]];
+const BAL_CK = [{"list":["Подготовил обычный приём пищи / воду","Сделал короткую разминку или прогулку","Замечал самочувствие без самооценки"],"min":"Одна пауза на движение или отдых.","q":"Что помогло мне чувствовать себя лучше?"},{"list":["Встал из-за экрана и размялся","Сделал перерыв без графиков","Выбрал прогулку или лёгкую активность"],"min":"Одна короткая пауза вне экрана.","q":"В какое время мне легче было сохранять внимание?"},{"list":["Назвал своё состояние одним словом","Сделал паузу перед важным решением","Записал, что поможет вернуться к плану"],"min":"Одна пауза и одно слово о состоянии.","q":"Что помогло мне не действовать на автомате?"},{"list":["Уточнил планы у близких","Договорился о времени вместе","Был в разговоре без телефона"],"min":"Один тёплый контакт без экрана.","q":"Кому и за что я сегодня уделил внимание?"},{"list":["Завершил работу в назначенное время","Сделал перерыв вне рынка","Выбрал приятное занятие для себя"],"min":"Один короткий отдых без графика.","q":"Что сегодня помогло мне переключиться?"},{"list":["Выделил 10 минут на чтение или урок","Записал один полезный вывод","Выбрал, когда применю его на практике"],"min":"Один вывод из обучения.","q":"Что нового я понял или попробовал?"},{"list":["Сверил личный план и лимиты","Ждал только условия своего сетапа","Закрыл терминал по своему расписанию"],"min":"Один раз свериться с собственным планом.","q":"Соблюдал ли я свои границы по времени и процессу?"},{"list":["Проверил план до решения о переводе средств","Записал фактическое пополнение / вывод","Разделял торговые и личные расходы"],"min":"Записать финансовую операцию или ничего не делать.","q":"Было ли финансовое решение запланированным?"}];
+let BAL_WK = '', BAL_IDX = 0;
+function balDay(date) { return BAL.days[date] = BAL.days[date] || {}; }
+function balR(d) { return (d && Array.isArray(d.r)) ? d.r : []; }
+function balRated(date) { return balR(BAL.days[date]).filter(v => v > 0).length; }
+function balMon(date) { const d = new Date(date + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7); return d.toISOString().slice(0, 10); }
+function balAdd(date, n) { const d = new Date(date + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+function balWeekAvg(mon) {
+  const s = Array(8).fill(0), c = Array(8).fill(0); let days = 0;
+  for (let k = 0; k < 7; k++) { const r = balR(BAL.days[balAdd(mon, k)]); if (r.some(v => v > 0)) days++; r.forEach((v, i) => { if (v > 0 && i < 8) { s[i] += v; c[i]++; } }); }
+  return { avg: s.map((v, i) => c[i] ? v / c[i] : 0), cnt: c, days };
+}
+const balF = v => v ? nf(v, 1) : '—';
+function balSp(date) {
+  const d = BAL.days[date] || {}, p = BAL.plan, o = {};
+  if (d.i != null && d.i >= 0) o.i = d.i; if (d.step) o.step = d.step; if (d.done) o.done = d.done;
+  if (balR(d).some(v => v > 0)) o.r = balR(d).slice(0, 8).map(v => +v || 0); if (d.a) o.a = d.a;
+  if (p.focus >= 0) { o.fi = p.focus; const rw = p.rows[p.focus] || {}; if (rw.step) o.fs = rw.step; if (rw.imp) o.fm = rw.imp; }
+  return o;
+}
+let balPushT = 0;
+function balPush(date) {
+  clearTimeout(balPushT);
+  balPushT = setTimeout(() => { try { if (typeof dscSrv === 'function' && dscSrv() && dscTeam()) dscCall('/d/day/put', { date, patch: { sp: balSp(date) } }).catch(() => {}); } catch (e) {} }, 1500);
+}
+/* колесо: эта неделя поверх прошлой */
+function balWheel(cur, prev) {
+  const R = 150, C = 200, pt = (i, v) => { const a = -Math.PI / 2 + i * Math.PI / 4, r = R * v / 10; return [C + r * Math.cos(a), C + r * Math.sin(a)]; };
+  let s = '<svg viewBox="-70 -6 540 412" class="bal-wh">';
+  [2, 4, 6, 8, 10].forEach(v => s += '<polygon class="ring" points="' + BAL_S.map((_, i) => pt(i, v).join(',')).join(' ') + '"/>');
+  BAL_S.forEach((x, i) => { const e = pt(i, 10), t = pt(i, 11.9); s += '<line class="ax" x1="200" y1="200" x2="' + e[0] + '" y2="' + e[1] + '"/><text x="' + t[0] + '" y="' + (t[1] + 4) + '" text-anchor="middle">' + x[1] + ' · ' + balF(cur[i]) + '</text>'; });
+  if (prev.some(v => v > 0)) s += '<polygon class="prev" points="' + prev.map((v, i) => pt(i, v).join(',')).join(' ') + '"/>';
+  if (cur.some(v => v > 0)) { s += '<polygon class="cur" points="' + cur.map((v, i) => pt(i, v).join(',')).join(' ') + '"/>'; cur.forEach((v, i) => { if (v > 0) { const p = pt(i, v); s += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="3.5" fill="var(--acc)"/>'; } }); }
+  return s + '</svg>';
+}
+function balScale(i, v, fn) { return '<div class="bal-sc">' + Array.from({ length: 10 }, (_, j) => '<button class="' + (j + 1 === v ? 'on' : '') + '" onclick="' + fn + '(' + i + ',' + (j + 1) + ')">' + (j + 1) + '</button>').join('') + '</div>'; }
+function balRate(i, v) { const t = dscToday(), d = balDay(t), r = balR(d).slice(); while (r.length < 8) r.push(0); r[i] = r[i] === v ? 0 : v; d.r = r; d.at = Date.now(); saveBAL(); balPush(t); renderBal(); }
+function balDone(v) { const t = dscToday(), d = balDay(t); d.done = d.done === v ? '' : v; saveBAL(); balPush(t); renderBal(); }
+function balPlanSet(i, k, v) { const rw = BAL.plan.rows[i]; rw[k] = String(v || '').slice(0, 300); BAL.plan.at = Date.now(); saveBAL(); }
+function balFocus(i) { BAL.plan.focus = BAL.plan.focus === i ? -1 : i; BAL.plan.at = Date.now(); saveBAL(); renderBal(); }
+function balIdea(i, j) { balPlanSet(i, 'step', BAL_IDEAS[i][j]); toast('Шаг недели: «' + BAL_IDEAS[i][j] + '»'); renderBal(); }
+function balIdeaRnd(i) { const L = BAL_IDEAS[i]; balIdea(i, Math.floor(Math.random() * L.length)); }
+function balWkGo(n) { BAL_WK = n ? balAdd(BAL_WK || balMon(dscToday()), 7 * n) : ''; renderBal(); }
+function renderBal() {
+  const box = $('#balBody'); if (!box) return;
+  balInit();
+  const today = dscToday(), td = BAL.days[today] || {}, tr = balR(td), nR = tr.filter(v => v > 0).length, p = BAL.plan;
+  const mon = BAL_WK || balMon(today), W = balWeekAvg(mon), P = balWeekAvg(balAdd(mon, -7));
+  const got = W.avg.filter(v => v > 0), avg = got.length ? got.reduce((a, b) => a + b, 0) / got.length : 0, pgot = P.avg.filter(v => v > 0), pavg = pgot.length ? pgot.reduce((a, b) => a + b, 0) / pgot.length : 0;
+  const low = got.length ? W.avg.indexOf(Math.min(...got)) : -1;
+  let streak = 0; for (let k = 0; k < 400; k++) { const dt = balAdd(today, -k); if (balRated(dt)) streak++; else if (k > 0) break; }
+  $('#balSub').textContent = 'Восемь сфер жизни: оценка каждый день, колесо недели, один шаг на неделю. Это личная рефлексия, а не торговый сигнал';
+  let h = '';
+  // сегодня
+  h += '<div class="card bal-c"><div class="dl-h"><h2 style="margin:0">Сегодня · ' + dFull(today + 'T12:00:00Z') + '</h2><span class="mut" style="font-size:12px">' + (nR === 8 ? '✓ все сферы оценены' : 'оценено ' + nR + ' из 8') + (streak ? ' · серия ' + streak + ' ' + plural(streak, ['день', 'дня', 'дней']) : '') + '</span></div>' +
+    (nR < 8 ? '<div class="dcall w" style="margin:10px 0 4px"><b>Напоминание</b>Оцени сферы за сегодня: 1 — сейчас требует внимания, 10 — ощущается устойчиво. Можно и в вечернем разборе «Допуска дня».</div>' : '') +
+    (td.step ? '<div class="bal-step"><div><span class="mut">Шаг дня' + (td.i >= 0 && BAL_S[td.i] ? ' · ' + BAL_S[td.i][0] : '') + '</span><b>' + esc(td.step) + '</b></div><div class="bal-sc bal-yn">' + ['Да', 'Частично', 'Нет'].map(v => '<button class="' + (td.done === v ? 'on' : '') + '" onclick="balDone(\'' + v + '\')">' + (v === 'Да' ? 'Сделал' : v) + '</button>').join('') + '</div></div>' : '') +
+    '<div class="bal-rows">' + BAL_S.map((x, i) => '<div class="bal-row"><span>' + x[0] + (i === p.focus ? ' <i class="bal-f">фокус</i>' : '') + '</span>' + balScale(i, tr[i] || 0, 'balRate') + '</div>').join('') + '</div></div>';
+  // колесо недели
+  const wkTxt = dFull(mon + 'T12:00:00Z') + ' – ' + dFull(balAdd(mon, 6) + 'T12:00:00Z');
+  h += '<div class="bal-g2"><div class="card bal-c"><div class="dl-h"><h2 style="margin:0">Колесо недели</h2><span class="row" style="gap:4px;align-items:center"><button class="btn sm" onclick="balWkGo(-1)">‹</button><span class="mut" style="font-size:12px">' + wkTxt + '</span><button class="btn sm" onclick="balWkGo(1)"' + (mon >= balMon(today) ? ' disabled' : '') + '>›</button></span></div>' +
+    (W.days ? balWheel(W.avg, P.avg) + '<div class="bal-lg"><span><b style="color:var(--acc)">━</b> эта неделя</span><span>┅ прошлая неделя</span></div>' : '<div class="mut" style="padding:40px 0;text-align:center;font-size:13px">За эту неделю оценок нет</div>') + '</div>' +
+    '<div class="card bal-c"><h2>Средние за неделю</h2><p class="mut" style="font-size:12px;margin:4px 0 8px">Колесо — среднее дневных оценок. ' + W.days + ' ' + plural(W.days, ['день', 'дня', 'дней']) + ' с оценкой.</p>' +
+    BAL_S.map((x, i) => { const d = W.avg[i] && P.avg[i] ? W.avg[i] - P.avg[i] : null;
+      return '<div class="bal-av' + (i === low ? ' low' : '') + '"><span>' + x[0] + '</span><div class="bal-bar"><i style="width:' + W.avg[i] * 10 + '%"></i></div><b>' + balF(W.avg[i]) + '</b><small class="' + (d == null ? 'mut' : d > 0.05 ? 'up' : d < -0.05 ? 'dn' : 'mut') + '">' + (d == null ? '' : (d > 0 ? '+' : d < 0 ? '−' : '') + nf(Math.abs(d), 1)) + '</small></div>'; }).join('') +
+    '<div class="kpis" style="margin:12px 0 0;grid-template-columns:repeat(2,minmax(0,1fr))"><div class="kpi"><div class="k">Среднее</div><div class="v">' + balF(avg) + '</div><div class="x">' + (avg && pavg ? (avg >= pavg ? '+' : '−') + nf(Math.abs(avg - pavg), 1) + ' к прошлой неделе' : 'прошлой недели нет') + '</div></div>' +
+    '<div class="kpi"><div class="k">Требует внимания</div><div class="v" style="font-size:15px">' + (low >= 0 ? BAL_S[low][0] : '—') + '</div><div class="x">самая низкая средняя</div></div></div></div></div>';
+  // план недели
+  h += '<div class="card bal-c"><h2>План недели</h2><p class="mut" style="font-size:12px;margin:4px 0 10px">Не нужно заполнять всё. Выбери фокус-сферу (кнопка ◎) и один шаг на неделю. «✦ идея» подставит пример из банка идей курса.</p>' +
+    '<div class="bal-pl bal-plh"><span>Сфера</span><span>Что хочу улучшить</span><span>Один шаг на неделю</span><span>Когда / как часто</span></div>' +
+    BAL_S.map((x, i) => { const rw = p.rows[i] || {};
+      return '<div class="bal-pl' + (i === p.focus ? ' f' : '') + '"><div><button class="bal-fb' + (i === p.focus ? ' on' : '') + '" title="Фокус недели" onclick="balFocus(' + i + ')">◎</button><b>' + x[0] + '</b><small>неделя ' + balF(W.avg[i]) + (i === p.focus ? ' · фокус' : '') + '</small></div>' +
+        '<input value="' + esc(rw.imp || '') + '" placeholder="что хочу улучшить" onchange="balPlanSet(' + i + ',\'imp\',this.value)">' +
+        '<div class="bal-st"><input value="' + esc(rw.step || '') + '" placeholder="' + esc(BAL_CK[i].min) + '" onchange="balPlanSet(' + i + ',\'step\',this.value)"><span role="button" onclick="balIdeaRnd(' + i + ')">✦ идея</span></div>' +
+        '<input value="' + esc(rw.when || '') + '" placeholder="пн, ср, пт · 19:30" onchange="balPlanSet(' + i + ',\'when\',this.value)"></div>'; }).join('') + '</div>';
+  // банк идей
+  const ck = BAL_CK[BAL_IDX];
+  h += '<div class="card bal-c"><h2>Банк идей и чек-листы</h2><p class="mut" style="font-size:12px;margin:4px 0 10px">Меню для вдохновения, а не обязательный список. Выбери одну идею и адаптируй: что сделаю, когда, какой минимум считается шагом.</p>' +
+    '<div class="bal-ch">' + BAL_S.map((x, i) => '<button class="' + (i === BAL_IDX ? 'on' : '') + '" onclick="BAL_IDX=' + i + ';renderBal()">' + x[1] + '</button>').join('') + '</div>' +
+    '<div class="bal-g2" style="margin-top:12px"><div>' + BAL_IDEAS[BAL_IDX].map((t, j) => '<div class="bal-idea"><span>' + (j + 1) + '</span><div>' + esc(t) + '</div><button class="btn sm" onclick="balIdea(' + BAL_IDX + ',' + j + ')">В план</button></div>').join('') + '</div>' +
+    '<div><div class="bal-ck"><b>Чек-лист · ' + BAL_S[BAL_IDX][0] + '</b>' + ck.list.map(t => '<div>☐ ' + esc(t) + '</div>').join('') + '<div class="mut" style="margin-top:8px">Минимум: ' + esc(ck.min) + '</div><div class="mut">Вопрос вечером: ' + esc(ck.q) + '</div></div></div></div></div>';
+  // история
+  const wk = []; for (let k = 0; k < 8; k++) { const m = balAdd(balMon(today), -7 * k), a = balWeekAvg(m); if (a.days) wk.push([m, a]); }
+  if (wk.length) h += '<div class="card bal-c"><h2>История по неделям</h2><div style="overflow-x:auto"><table class="inc-t" style="margin-top:8px"><thead><tr><th>Неделя</th>' + BAL_S.map(x => '<th class="r">' + x[1] + '</th>').join('') + '<th class="r">Среднее</th><th class="r">Дней</th></tr></thead><tbody>' +
+    wk.map(([m, a]) => { const g = a.avg.filter(v => v > 0); return '<tr><td>' + dFull(m + 'T12:00:00Z').slice(0, 5) + '–' + dFull(balAdd(m, 6) + 'T12:00:00Z').slice(0, 5) + '</td>' + a.avg.map(v => '<td class="r">' + balF(v) + '</td>').join('') + '<td class="r"><b>' + (g.length ? nf(g.reduce((x, y) => x + y, 0) / g.length, 1) : '—') + '</b></td><td class="r mut">' + a.days + '</td></tr>'; }).join('') + '</tbody></table></div></div>';
+  box.innerHTML = h;
+}
+/* «Допуск дня»: утром — шаг по сфере, вечером — выполнен ли шаг и оценки всех 8 сфер */
+function balMorningHtml(date) {
+  const p = BAL.plan, d = BAL.days[date] || {}, n = 'bm' + date.replace(/-/g, ''), fi = d.i != null && d.i >= 0 ? d.i : p.focus, rw = fi >= 0 ? p.rows[fi] || {} : {};
+  return '<div class="dblk"><h3>Шаг по сфере на сегодня</h3><div class="dh">По желанию. ' + (p.focus >= 0 ? 'Фокус недели — «' + BAL_S[p.focus][0] + '»' + ((p.rows[p.focus] || {}).step ? '. Шаг недели: «' + esc(p.rows[p.focus].step) + '»' : '') + '.' : 'Фокус недели можно выбрать в разделе «Баланс».') + '</div>' +
+    dSeg('sph', BAL_S.map((x, i) => [String(i), x[1]]), n + 'sph', 'dchips', fi >= 0 ? String(fi) : '') +
+    '<input data-i="sstep" style="margin-top:8px" value="' + esc(d.step || '') + '" placeholder="' + esc(rw.step || 'Мой небольшой шаг на сегодня') + '">' +
+    '<div class="dh" style="margin:6px 0 0">Минимум: ' + esc(BAL_CK[fi >= 0 ? fi : 0].min) + '</div></div>';
+}
+function balEveningHtml(date) {
+  const d = BAL.days[date] || {}, n = 'bv' + date.replace(/-/g, ''), r = balR(d), qi = d.i != null && d.i >= 0 ? d.i : BAL.plan.focus;
+  return '<div class="dblk"><h3>Сферы дня</h3><div class="dh">1 — требует внимания, 10 — устойчиво. По желанию, но лучше каждый день: из этих оценок строится колесо недели.</div>' +
+    (d.step ? '<div class="dyn"><div>Шаг по сфере<small>' + esc(d.step) + '</small></div>' + dSeg('sdone', [['Да', 'Сделал'], ['Частично', 'Частично'], ['Нет', 'Нет']], n + 'sdone', '', d.done || '') + '</div>' : '') +
+    BAL_S.map((x, i) => '<div class="drow bal-dr"><span>' + x[1] + '</span>' + dSeg('r' + i, ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'], n + 'r' + i, 'dseg bal-d10', r[i] ? String(r[i]) : '') + '</div>').join('') +
+    (qi >= 0 ? '<div class="field" style="margin:10px 0 0"><label>' + esc(BAL_CK[qi].q) + '</label><input data-i="sq" value="' + esc(d.a || '') + '" placeholder="одной фразой"></div>' : '') + '</div>';
+}
+function balFromMorning(date) {
+  const box = $('#dsc_day'); if (!box) return;
+  const i = dVal(box, 'sph'), st = dVal(box, 'sstep'), d = balDay(date);
+  if (st) { d.i = i === '' ? BAL.plan.focus : +i; d.step = st.slice(0, 300); }
+  else if (i !== '' && BAL.plan.rows[+i] && BAL.plan.rows[+i].step) { d.i = +i; d.step = BAL.plan.rows[+i].step; }
+  saveBAL();
+}
+function balFromEvening(date) {
+  const box = $('#dsc_eve_' + date); if (!box) return;
+  const d = balDay(date), r = balR(d).slice(); while (r.length < 8) r.push(0);
+  for (let i = 0; i < 8; i++) { const v = +dVal(box, 'r' + i); if (v >= 1 && v <= 10) r[i] = v; }
+  if (r.some(v => v > 0)) { d.r = r; d.at = Date.now(); }
+  const dn = dVal(box, 'sdone'); if (dn) d.done = dn;
+  const a = dVal(box, 'sq'); if (a) d.a = a.slice(0, 300);
+  saveBAL();
+}
+/* наставнику: сферы дня трейдера */
+function balTeamHtml(sp) {
+  if (!sp || typeof sp !== 'object') return '';
+  const r = Array.isArray(sp.r) ? sp.r : [], fi = sp.fi;
+  return '<div class="teamday"><b>Баланс</b>' +
+    (fi != null && BAL_S[fi] ? '<div class="mut" style="font-size:12px">Фокус недели: <b style="color:var(--tx)">' + BAL_S[fi][0] + '</b>' + (sp.fs ? ' — шаг «' + esc(sp.fs) + '»' : '') + (sp.fm ? ' · хочет улучшить: ' + esc(sp.fm) : '') + '</div>' : '') +
+    (sp.step ? '<div style="font-size:12.5px;margin-top:4px">Шаг дня' + (sp.i != null && BAL_S[sp.i] ? ' (' + BAL_S[sp.i][1] + ')' : '') + ': ' + esc(sp.step) + (sp.done ? ' · <b class="' + (sp.done === 'Да' ? 'up' : sp.done === 'Нет' ? 'dn' : 'warn') + '">' + esc(sp.done === 'Да' ? 'сделал' : sp.done.toLowerCase()) + '</b>' : '') + '</div>' : '') +
+    (r.some(v => v > 0) ? '<div class="bal-tm">' + BAL_S.map((x, i) => '<span' + (r[i] && r[i] <= 4 ? ' class="lo"' : '') + '>' + x[1] + ' <b>' + (r[i] || '—') + '</b></span>').join('') + '</div>' : '<div class="mut" style="font-size:12px">Сферы за день не оценены</div>') +
+    (sp.a ? '<div class="mut" style="font-size:12px;margin-top:4px">«' + esc(sp.a) + '»</div>' : '') + '</div>';
+}
+(function () {
+  const css = document.createElement('style');
+  css.textContent = `
+.bal-c{margin-bottom:12px}
+.bal-g2{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:12px;align-items:start}
+.bal-wh{width:100%;height:auto;display:block;max-width:520px;margin:6px auto 0}
+.bal-wh .ax,.bal-wh .ring{stroke:var(--line);fill:none}.bal-wh .prev{fill:rgba(142,142,147,.12);stroke:var(--tx3);stroke-dasharray:4 3}.bal-wh .cur{fill:rgba(10,132,255,.22);stroke:var(--acc);stroke-width:2}.bal-wh text{fill:var(--tx2);font-size:11px}
+.bal-lg{display:flex;gap:14px;justify-content:center;font-size:12px;color:var(--tx3)}
+.bal-rows{margin-top:8px}
+.bal-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0;border-bottom:1px dashed var(--line);font-size:13px;flex-wrap:wrap}.bal-row:last-child{border-bottom:0}
+.bal-f{font-style:normal;font-size:10.5px;padding:1px 7px;border-radius:20px;background:rgba(10,132,255,.16);color:var(--acc2);margin-left:4px}
+.bal-sc{display:inline-flex;gap:2px;background:var(--bg);border-radius:9px;padding:2px;flex-wrap:wrap}
+.bal-sc button{min-width:26px;height:26px;border-radius:7px;font-size:12px;color:var(--tx3);padding:0 6px;background:none;border:0}
+.bal-sc button.on{background:var(--acc);color:#fff}
+.bal-step{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:rgba(10,132,255,.08);margin:10px 0 4px;flex-wrap:wrap}
+.bal-step span{display:block;font-size:11.5px}.bal-step b{font-size:13.5px}
+.bal-av{display:grid;grid-template-columns:minmax(0,1fr) 90px 34px 34px;gap:8px;align-items:center;font-size:13px;padding:5px 0}
+.bal-av.low{background:rgba(255,159,10,.1);border-radius:8px;padding:5px 8px;margin:0 -8px}
+.bal-av small{font-size:11.5px;text-align:right}.bal-av b{text-align:right}
+.bal-bar{height:8px;border-radius:5px;background:var(--bg3);overflow:hidden}.bal-bar i{display:block;height:100%;background:var(--acc)}
+.bal-pl{display:grid;grid-template-columns:230px minmax(0,1fr) minmax(0,1.2fr) 170px;gap:8px;align-items:center;padding:7px 0;border-bottom:1px dashed var(--line);font-size:13px}
+.bal-pl.f{background:rgba(10,132,255,.08);border-radius:10px;padding:7px 8px;margin:0 -8px}
+.bal-plh{font-size:11px;color:var(--tx3);border-bottom:1px solid var(--line)}
+.bal-pl>div:first-child{display:grid;grid-template-columns:30px 1fr;align-items:center;column-gap:6px}.bal-pl>div:first-child small{grid-column:2;color:var(--tx3);font-size:11px}
+.bal-fb{width:26px;height:26px;border-radius:50%;border:1px solid var(--line);background:none;color:var(--tx3);padding:0;grid-row:span 2}.bal-fb.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.bal-st{display:flex;gap:6px;align-items:center}.bal-st input{flex:1;min-width:0}.bal-st span{font-size:11.5px;color:var(--acc2);cursor:pointer;white-space:nowrap}
+.bal-ch{display:flex;gap:6px;flex-wrap:wrap}.bal-ch button{padding:5px 11px;border-radius:20px;background:var(--bg);border:1px solid var(--line);font-size:12.5px;color:var(--tx2)}.bal-ch button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.bal-idea{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 0;border-bottom:1px dashed var(--line);font-size:13px}.bal-idea>span{color:var(--tx3);font-size:11.5px}
+.bal-ck{background:var(--bg3);border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.7}.bal-ck b{display:block;margin-bottom:4px}.bal-ck .mut{font-size:12px;line-height:1.5}
+.dseg.bal-d10 label span{min-width:24px;padding:4px 5px;text-align:center}
+.bal-dr>span{width:84px}
+.bal-tm{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.bal-tm span{font-size:11.5px;padding:2px 8px;border-radius:20px;background:var(--bg3);color:var(--tx2)}.bal-tm span.lo{background:rgba(255,159,10,.16);color:var(--warn)}
+@media(max-width:1000px){.bal-g2{grid-template-columns:1fr}.bal-pl{grid-template-columns:1fr}.bal-plh{display:none}}`;
+  document.head.appendChild(css);
+  const nav = document.getElementById('nav'), after = nav && nav.querySelector('button[data-p="nb"]');
+  if (after && !nav.querySelector('button[data-p="bal"]')) { const b = document.createElement('button'); b.dataset.p = 'bal'; b.innerHTML = '<span class="ic">◎</span>Баланс'; b.onclick = () => go('bal'); after.parentNode.insertBefore(b, after.nextSibling); }
+  const og = go; window.go = go = function (p) { og(p); if (p === 'bal') renderBal(); };
+  if (typeof uiNavApply === 'function') uiNavApply();
+})();
+var BAL_READY = true;
+if (typeof currentPage !== 'undefined') { if (currentPage === 'bal') renderBal(); else if (currentPage === 'disc' && typeof renderDisc === 'function') { try { renderDisc(); } catch (e) {} } }
 
 </script>
 </body>
