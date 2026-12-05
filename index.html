@@ -1240,6 +1240,10 @@ body.light .thsw{background:#e9e9ee}body.light .thsw span{color:#6e6e73}body.lig
       <div class="row" style="justify-content:space-between;margin-bottom:14px;align-items:flex-end"><div><h1>Неделя</h1><div class="sub" id="wkSub">—</div></div></div>
       <div id="wkBody"></div>
     </section>
+    <section class="page" id="p-grat">
+      <div class="row" style="justify-content:space-between;margin-bottom:14px;align-items:flex-end"><div><h1>Благодарности</h1><div class="sub" id="grSub">—</div></div></div>
+      <div id="grBody"></div>
+    </section>
     <section class="page" id="p-circ">
       <div class="row" style="justify-content:space-between;margin-bottom:14px">
         <div><h1>Дневник кружков</h1><div class="sub" id="circSub">Один кружок — одна сделка за день</div></div>
@@ -8624,7 +8628,7 @@ function renderDisc(force) {
         '<button class="btn" onclick="dscSubmit(\'evening\',\'' + today + '\')">Сохранить разбор</button></div>';
     if (window.BAL_READY && d.morning) { const nb = balRated(today); if (nb < 8) h += '<div class="dcall w" style="margin-bottom:14px"><b>Баланс · оцени сферы за сегодня</b>Оценено ' + nb + ' из 8. Можно в разборе дня или сразу в разделе. <span role="button" class="btn sm" style="margin-left:6px" onclick="go(\'bal\')">Открыть «Баланс»</span></div>'; }
     if (window.WK_READY) h += wkRemindHtml();
-    h += winsCard() + gratCard();
+    h += winsCard() + (window.GR_READY ? grDiscCard() : gratCard());
     const log = (d.log || []).slice().reverse();
     if (log.length) h += '<div class="card" style="margin-bottom:14px"><h2>События дня</h2>' + log.map(x => '<div style="font-size:12.5px;padding:3px 0"><span class="mut">' + new Date(x.at).toTimeString().slice(0, 5) + '</span> · ' + esc(x.t) + '</div>').join('') + '</div>';
   }
@@ -8797,9 +8801,9 @@ function dayEveningHtml(date) {
     '<div class="dblk"><h3>Отклонение · только если было</h3><div class="dh">Причина — из списка, чтобы потом считать. Изменение на завтра покажется утром первым.</div>' +
       dSeg('why', DAY_WHY, n + 'why', 'dchips') +
       '<div class="field" style="margin:10px 0 0"><label>Одно изменение на завтра</label><textarea data-i="fix" rows="2" placeholder="В 18:00 закрываю терминал и ставлю таймер"></textarea></div></div>' +
-    '<div class="dblk"><h3>Благодарность</h3><div class="dh">1–3 вещи, не про торговлю. Успехи дня — отдельно, ниже.</div>' +
+    (window.GR_READY ? grEveHtml(date) : '<div class="dblk"><h3>Благодарность</h3><div class="dh">1–3 вещи, не про торговлю. Успехи дня — отдельно, ниже.</div>' +
       [0, 1, 2].map(j => '<div class="wins-i grat-i"><span>' + (j + 1) + '</span><input data-i="g' + j + '" placeholder="' + ['Спокойное утро с семьёй', 'За что ещё благодарен сегодня', 'По желанию'][j] + '"></div>').join('') +
-      '<div class="field" style="margin:8px 0 0"><label>Хороший момент вне рынка</label><input data-i="good" placeholder="Прогулка после окна"></div></div>' +
+      '<div class="field" style="margin:8px 0 0"><label>Хороший момент вне рынка</label><input data-i="good" placeholder="Прогулка после окна"></div></div>') +
     (window.BAL_READY ? balEveningHtml(date) : '') + '</div>';
 }
 function dayEveRead(date) {
@@ -8808,7 +8812,8 @@ function dayEveRead(date) {
   const rec = dVal(box, 'rec'), one = dVal(box, 'one');
   if (term || sw || rec || one) x.rit = Object.assign({}, rec ? { rec } : {}, term ? { term } : {}, one ? { one } : {}, sw ? { sw } : {});
   if (why || fix) x.dev = Object.assign({}, why ? { why } : {}, fix ? { fix: fix.slice(0, 500) } : {});
-  const g = [0, 1, 2].map(j => dVal(box, 'g' + j)).filter(Boolean).map(s => s.slice(0, 300)); if (g.length) x.grat = g;
+  const g = Array.from({ length: 10 }, (_, j) => dVal(box, 'g' + j)).filter(Boolean).map(s => s.slice(0, 300)); if (g.length) x.grat = g;
+  const les = dVal(box, 'les'); if (les) x.les = les.slice(0, 300);
   if (good) x.good = good.slice(0, 300);
   return x;
 }
@@ -8858,6 +8863,7 @@ function teamDayHtml(d, p, date) {
       (e.dev && e.dev.why ? '<div><span class="mut">Причина отклонения:</span> <span class="pill w">' + esc(e.dev.why) + '</span></div>' : '') +
       (e.dev && e.dev.fix ? '<div><span class="mut">Изменение на завтра:</span> ' + esc(e.dev.fix) + '</div>' : '') +
       ((e.grat || []).length ? '<div>' + e.grat.map(g => '♡ ' + esc(g)).join('<br>') + '</div>' : '') +
+      (e.les ? '<div><span class="mut">Благодарен за урок:</span> ' + esc(e.les) + '</div>' : '') +
       (e.good ? '<div><span class="mut">Хороший момент:</span> ' + esc(e.good) + '</div>' : '') +
       ((e.wins || []).length ? '<div>' + e.wins.map(w => '<span class="up">✓</span> ' + esc(w)).join('<br>') + '</div>' : '') +
       (e.gs ? '<div class="mut" style="font-size:11.5px">Серия благодарностей: ' + e.gs + ' ' + plural(e.gs, ['день', 'дня', 'дней']) + '</div>' : '');
@@ -9039,7 +9045,7 @@ async function renderTeam(refresh) {
       '<div><span class="mut">Разбор накануне</span><b class="' + (p.evening ? 'up' : 'mut') + '">' + (p.evening ? '✓' : '—') + '</b></div>' +
       accs.map(a => '<div><span class="mut">' + esc(a.name) + '</span><b class="' + (a.stop || a.wk || a.mt ? 'dn' : a.pct < 0 ? 'warn' : 'up') + '">' + (a.pct > 0 ? '+' : '') + nf(a.pct, 2) + '%</b><span class="mut" style="font-size:11px">лимит −' + nf(a.lim, 1) + '% · ' + a.trades + (a.tm ? ' из ' + a.tm : '') + ' сд.' + (a.stop2 ? ' · стоп до завтра' : a.stop ? ' · стоп' : '') + (a.mt ? ' · лимит сделок' : '') + '</span>' +
         (a.wr != null ? '<span class="' + (a.wk ? 'dn' : 'mut') + '" style="font-size:11px;display:block">неделя ' + rTxt(+a.wr || 0) + (a.wl ? ' из −' + nf(a.wl, 1) + 'R' : '') + (a.wk ? ' · стоп до понедельника' : '') + '</span>' : '') + '</div>').join('') + '</div>' +
-      teamDayHtml(d, p, TB.date) + (window.BAL_READY && d.sp ? balTeamHtml(d.sp) : '') + (window.TXT_READY && (d.pr || p.pr) ? prTeamHtml(d.pr || p.pr) : '') + (window.WK_READY && (d.wk || p.wk) ? wkTeamHtml(d.wk || p.wk) : '') +
+      teamDayHtml(d, p, TB.date) + (window.BAL_READY && d.sp ? balTeamHtml(d.sp) : '') + (window.TXT_READY && (d.pr || p.pr) ? prTeamHtml(d.pr || p.pr) : '') + (window.WK_READY && (d.wk || p.wk) ? wkTeamHtml(d.wk || p.wk) : '') + (window.GR_READY && d.gr && !d.ex ? grTeamHtml(d.gr) : '') +
       ((d.re || []).length ? '<div class="teamre"><b style="font-size:12.5px">Повторный допуск: ' + d.re.length + '</b>' + d.re.map(x => '<div class="mut" style="font-size:11.5px;margin-top:6px">' + new Date(x.at).toTimeString().slice(0, 5) + ' · ' + esc((d.accs && d.accs[x.acc] && d.accs[x.acc].name) || '') + '</div>' + (x.ans || []).map(q => '<div style="font-size:12.5px;margin:2px 0"><span class="mut">' + esc(q.q.replace(/:\s*$/, '')) + ':</span> ' + esc(q.a) + '</div>').join('')).join('') + '</div>' : '') +
       '<div style="text-align:right;margin-top:6px"><button class="btn sm" style="color:var(--dn)" onclick="teamKick(\'' + r.sub + '\',\'' + esc(r.email) + '\')">Удалить из команды</button></div></div>';
   }).join('') : '<div class="card mut" style="margin-bottom:10px">Пока никого. Отправь трейдерам код — они вводят его в «Допуск дня → Команда».</div>';
@@ -9420,6 +9426,7 @@ function stPdf() {
     row(10, 'Проп-счёт', v(ST.propPlan)) +
     row('', 'Цель месяца', g.rMonth ? '<b>+' + g.rMonth + 'R</b> при не больше −2% за день<br>Процесс: ' + [['rules', 'без нарушений правил'], ['passport', 'паспорт до каждого входа'], ['review', 'разбор каждый день']].filter(x => (g.proc || {})[x[0]] !== false).map(x => x[1]).join(', ') + '<br>Вывод прибыли: ' + (wd.pct ? wd.pct + '% ' + (WDW[wd.when] || '') : v('')) : v('')) +
     '</tbody></table>';
+  if (window.GR_READY) h += grPdfHtml();
   if (t.done) h += '<div class="rh">Ответы мини-теста</div><table class="rtab sm"><thead><tr><th style="width:22px">№</th><th>Вопрос</th><th>Ответ</th></tr></thead><tbody>' +
     QZ.map((q, i) => { const a = (ST.test || [])[i], j = { A: 0, B: 1, C: 2 }[a]; return '<tr><td>' + (i + 1) + '</td><td>' + q[0] + '</td><td>' + (a ? '<b>' + 'АБВ'[j] + '</b> — ' + q[j + 1] : '<span class="mut">—</span>') + '</td></tr>'; }).join('') + '</tbody></table>';
   h += '<div class="rfoot">Дневник трейдера · сформировано ' + new Date().toLocaleString('ru-RU') + (name ? ' · ' + esc(name) : '') + '</div></div>';
@@ -10230,7 +10237,7 @@ var TXT_SC = [["Вечер до дня / обзор недели","Сверяю�
 var TXT_RB = [["Состояние и внимание","Замечаю своё состояние и сверяюсь со своими критериями готовности.","Да — оценил состояние, внимания хватает для моего плана.","Утро → «Состояние» и «Ритуал до торговли»","Помогает заметить спешку или усталость до решения торговать."],["План, сетап и отмена","Могу коротко назвать контекст, условия входа и условие отказа.","Да — сценарий и отмена записаны; нет условий — нет сделки.","Утро → «Ритуал до торговли», чек-лист","Снижает вероятность импульсивного решения; исход не гарантирует."],["Лимиты и окно","Сверяю свои лимиты и личное время.","Да — пределы и окончание окна проверены.","Утро → «Личное окно» и «Ритуал до торговли»","Не подменяет финансовый план и не задаёт за меня суммы и риск."]];
 var TXT_RA = [["Записи по факту","Сделки внесены без приукрашивания; денежный P&L сверяю с брокером отдельно.","Да — обе сделки в Дневнике, результат зафиксирован.","Разбор → «Ритуал после торговли» → «Записи по факту»","Опора для анализа, а не память и эмоции."],["Исполнение и отклонения","Отмечаю, следовал ли своему плану и где отклонился.","Да — проверил входы, записал одно отклонение.","Разбор → «Отклонение · только если было»","Отделяет качество процесса от прибыли и убытка."],["Терминал закрыт","Сверяю закрытие со своим временем окончания.","Да — терминал закрыт по личному расписанию.","Разбор → «Ритуал после торговли» → «Терминал закрыт вовремя»","Защищает границу между работой и отдыхом."],["Один вывод и переключение","Записываю один вывод и перехожу к отдыху, семье или личному плану.","Да — вывод внесён, дальше прогулка и семейный вечер.","Разбор → «Один вывод» и «Переключился на жизнь вне рынка»","Снижает риск торговать мысленно весь оставшийся день."]];
 var TXT_SPH = [["Здоровье и сон","Подготовить обычный завтрак и воду.","Подготовил еду и отметил самочувствие.","06:45 · утро","Да — спокойно позавтракал."],["Энергия и движение","Сделать паузу от экрана.","Вышел на короткую прогулку.","11:30 · после окна","Да — сделал паузу, вернулся к делам."],["Эмоциональное состояние","Назвать состояние и сделать паузу.","Перед решением записал одно слово о состоянии.","Перед торговым окном","Да — заметил спешку, не действовал на автомате."],["Семья и отношения","Согласовать время вместе.","Договорился о семейном вечере без графиков.","17:30 · вечер","Да — провели время вместе."],["Отдых и восстановление","Завершить работу в назначенное время.","Закрыл терминал и выбрал занятие вне экрана.","После своего окна","Да — переключился на отдых."],["Развитие и обучение","Записать один применимый вывод.","Прочитал короткий материал и отметил одну идею.","13:00 · личный блок","Да — сохранил идею на неделю."],["Торговая дисциплина","Сверить план и закончить торговлю по своему времени.","Проверил, соблюдал ли границу окна.","В конце сессии","Да — окно соблюдено; результат сделки отдельно."],["Финансовая устойчивость","Проверить план при реальном финансовом решении.","На неделе сверил план; переводов сегодня не было.","Раз в неделю / по событию","Частично — движения денег не было, ничего не записывал."]];
-var TXT_HOW = [["«Старт» и «Финансы» — сначала","Пройди «Старт»: три кошелька, риск на сделку, недельный предел в R и число сделок в день. В «Финансах» поставь цель и капитал. Значения по умолчанию — только подсказка: суммы и риск задаёшь ты."],["Утро в «Допуске дня»","Режим дня (Торгую / Наблюдаю / Отдыхаю), состояние, личное окно и план дня вне рынка. Если торгуешь — ритуал до торговли и чек-лист. «Наблюдаю» и «Отдыхаю» — нормальный выбор, а не провал."],["Расписание по времени","В «Плане дня вне рынка» пиши по строке на блок: «07:00 — завтрак», «13:30 — прогулка», «19:00 — семья». В день отдыха окно не нужно. Хороший и тяжёлый день разобраны в статье «Сценарии дня»."],["Ритуалы до и после торговли","Утром три отметки до окна, вечером — после: Да / Нет / Н/П. Не торговал — пропусти. Примеры — в статье «Ритуалы до и после торговли»."],["Сферы: неделя → шаг дня → оценка","В «Балансе» задай фокус и план недели. Утром выбери шаг по одной сфере, вечером отметь, сделан ли он, и оцени восемь сфер. Колесо недели — среднее дневных оценок. Не знаешь, с чего начать, — открой банк из 80 идей."],["После окна торговли","Сделки cTrader подтянутся сами, ручные внеси в «Сделки». Заполни разбор и закрой платформу в своё время. Пополнения и выводы — в «Финансы», только по факту."],["Завершить день благодарностью","В разборе запиши 1–3 благодарности и хороший момент вне рынка. Они собираются в копилку благодарностей. Семью, отдых и другие сферы планируй по силам, без обязательного отчёта."],["Раз в неделю","В разделе «Неделя» — факты недели, выводы и один эксперимент на следующую; Дневник напомнит в выходные и в понедельник. Колесо — в «Балансе», результат в R — в «Аналитике», цель — в «Финансах». Это разные срезы: результат, дисциплина и самочувствие не сливаются в один балл."],["Границы и отклонения","Сделки вне личного окна Дневник отметит сам. Если отклонился — в разборе выбери причину и запиши одно изменение на завтра: утром оно покажется первым. План восстановления — в «Моём протоколе»."]];
+var TXT_HOW = [["«Старт» и «Финансы» — сначала","Пройди «Старт»: три кошелька, риск на сделку, недельный предел в R и число сделок в день. В «Финансах» поставь цель и капитал. Значения по умолчанию — только подсказка: суммы и риск задаёшь ты."],["Утро в «Допуске дня»","Режим дня (Торгую / Наблюдаю / Отдыхаю), состояние, личное окно и план дня вне рынка. Если торгуешь — ритуал до торговли и чек-лист. «Наблюдаю» и «Отдыхаю» — нормальный выбор, а не провал."],["Расписание по времени","В «Плане дня вне рынка» пиши по строке на блок: «07:00 — завтрак», «13:30 — прогулка», «19:00 — семья». В день отдыха окно не нужно. Хороший и тяжёлый день разобраны в статье «Сценарии дня»."],["Ритуалы до и после торговли","Утром три отметки до окна, вечером — после: Да / Нет / Н/П. Не торговал — пропусти. Примеры — в статье «Ритуалы до и после торговли»."],["Сферы: неделя → шаг дня → оценка","В «Балансе» задай фокус и план недели. Утром выбери шаг по одной сфере, вечером отметь, сделан ли он, и оцени восемь сфер. Колесо недели — среднее дневных оценок. Не знаешь, с чего начать, — открой банк из 80 идей."],["После окна торговли","Сделки cTrader подтянутся сами, ручные внеси в «Сделки». Заполни разбор и закрой платформу в своё время. Пополнения и выводы — в «Финансы», только по факту."],["Завершить день благодарностью","В разделе «Благодарности» — в любое время, или вечером в разборе: записи общие. Сколько хочешь, с подсказками; в день со сделками, стопом или отклонением — строка «Благодарен за урок». Семью, отдых и другие сферы планируй по силам, без обязательного отчёта."],["Раз в неделю","В разделе «Неделя» — факты недели, выводы и один эксперимент на следующую; Дневник напомнит в выходные и в понедельник. Колесо — в «Балансе», результат в R — в «Аналитике», цель — в «Финансах». Это разные срезы: результат, дисциплина и самочувствие не сливаются в один балл."],["Границы и отклонения","Сделки вне личного окна Дневник отметит сам. Если отклонился — в разборе выбери причину и запиши одно изменение на завтра: утром оно покажется первым. План восстановления — в «Моём протоколе»."]];
 var TXT_MET = [["R и результат в R","1R — сумма, которой ты рискуешь в сделке. Результат в R считается из входа, стопа и выхода: если стоп указан неверно, R тоже будет неверным."],["Win rate и Profit factor","Описывают прошлые сделки за выбранный период. Сами по себе не доказывают, что у стратегии есть преимущество."],["Просадка","Считается по порядку сделок во времени. Дневник сортирует сделки по дате сам; если вносишь сделки вручную задним числом, проверь даты."],["Неделя в R и лимит сделок","Неделя считается с понедельника. Достиг своего недельного предела — допуск закрыт до понедельника; достиг числа сделок за день — до завтра. Пределы твои, из «Старта»."],["Колесо и оценки сфер","Оценки 0–10 — твоё самонаблюдение, а не объективная мера и не диагноз. Колесо недели — среднее дневных оценок; дни без оценки не считаются нулём."],["Окно торговли","Сделка вне окна — по времени входа. Если окно на дату не задано ни утром, ни в «Старте», отметки нет (Н/П). В дни «Наблюдаю» и «Отдыхаю» любая сделка — вне окна."],["Баланс и время","Личные цели, семья и отдых — такие же планируемые блоки, как торговля. Пример окна 08:00–11:00 — только демонстрация, а не сигнал торговать."],["Успех","Не сведён в один балл: результат торговли, качество процесса и благополучие показаны отдельно, чтобы одно не подменяло другое."]];
 var PR_F = ["Правило дневного риска","Условие, при котором я не начинаю торговый блок","Мой лимит внимания / число попыток","Что считаю нарушением плана","Что делаю после нарушения или сильной эмоции","Мой ритуал до торгового блока","Мой ритуал завершения торгового блока","Как защищаю сон и восстановление","План восстановления · сигнал → действие → когда пересмотрю готовность"];
 var PR_PH = ["Риск 0,3% на сделку, стоп дня −2%","Сон меньше 6 ч или стресс 4–5 из 5","Не больше 3 сделок в день","Вход без паспорта сделки; вход вне окна","Закрываю терминал, 10 минут прогулки, запись в разбор","Календарь → разметка D1→H4→H1 → условие отмены","Сделки внесены, терминал закрыт, один вывод","Экраны до 23:00, без графиков после 20:00","2 дня подряд стоп → 2 дня наблюдаю → пересмотр в выходной"];
@@ -10567,6 +10574,139 @@ function wkExpHtml(date) { const e = wkExp(date); return e ? '<div class="dcall"
 })();
 var WK_READY = true;
 if (typeof currentPage !== 'undefined') { if (currentPage === 'week') renderWeek(); else if (currentPage === 'disc' && typeof renderDisc === 'function') { try { renderDisc(); } catch (e) {} } }
+
+/* ===== v60: «Благодарности» — отдельный раздел. Данные общие с разбором дня: DSC.days[дата].eve = { grat:[…], les, good, … }.
+   Записывать можно в любое время; на допуск не влияет. Урок — в день со сделками, повторным допуском или отклонением.
+   Наставнику: поле дня gr (с правкой в разделе) и grat/les в разборе (ex). Всё через var/function — модуль грузится последним. */
+var GR_P = ['Кто сегодня сделал для тебя что-то хорошее?', 'Что сегодня было хорошо для тела?', 'Какую мелочь хочется запомнить?', 'Что дома сегодня радовало?', 'Кому хочется сказать спасибо?',
+  'Что было красивым сегодня?', 'Чему ты научился сегодня вне рынка?', 'Что получилось благодаря тебе вчерашнему?', 'Какой разговор сегодня был тёплым?', 'Что сегодня далось легче, чем обычно?',
+  'За что можно поблагодарить своё тело?', 'Какая привычка сегодня тебя поддержала?', 'Что хорошего сделал для кого-то ты?', 'Какой момент тишины был сегодня?', 'Что вкусного было сегодня?', 'Чего ты ждёшь с радостью?'];
+var GR_SHIFT = {}, GR_M = 0, GR_N = 10, GR_REM = null, grPushT = null;
+function grEve(date) { return ((DSC.days || {})[date] || {}).eve || {}; }
+function grPrompt(date, j) { const d = new Date(date + 'T12:00:00Z'), doy = Math.floor((d - new Date(d.getUTCFullYear() + '-01-01T12:00:00Z')) / 864e5); return GR_P[(doy * 3 + j + (GR_SHIFT[date + j] || 0)) % GR_P.length]; }
+/* урок — в день с результатом сделок, повторным допуском или отклонением (или если уже записан) */
+function grLesDay(date) { const d = (DSC.days || {})[date] || {}, e = d.eve || {}; try { return !!(e.les || (e.dev && e.dev.why) || (d.re || []).length || dayTrades(date).length); } catch (x) { return !!(e.les || (e.dev && e.dev.why)); } }
+function grRowsHtml(date, vals, attr, small) { return Array.from({ length: Math.max(3, vals.length) }, (_, j) => grRow(date, j, vals[j], attr, small)).join(''); }
+function grRow(date, j, val, attr, small) {
+  return '<div class="gr-i"><span>' + (j + 1) + '</span><div><label><span class="gr-pq">' + esc(grPrompt(date, j)) + '</span><a role="button" onclick="grNext(this,\'' + date + '\',' + j + ')">' + (small ? '↻' : 'другая подсказка ↻') + '</a></label>' +
+    '<input ' + attr(j) + ' value="' + esc(val || '') + '" placeholder="' + (j < 2 ? 'Коротко и конкретно' : 'По желанию') + '"></div></div>';
+}
+function grNext(a, date, j) { GR_SHIFT[date + j] = (GR_SHIFT[date + j] || 0) + 1; const s = a.parentNode.querySelector('.gr-pq'); if (s) s.textContent = grPrompt(date, j); }
+function grAddRow(btn, kind, date) {
+  const box = btn.previousElementSibling, j = box.querySelectorAll('.gr-i').length; if (j >= 10) return toast('Хватит десяти — остальное в «Хороший момент»');
+  const w = document.createElement('div');
+  w.innerHTML = grRow(date, j, '', k => kind === 'eve' ? 'data-i="g' + k + '"' : 'data-gr="' + k + '"', kind === 'eve');
+  box.appendChild(w.firstElementChild); const inp = box.querySelector('.gr-i:last-child input'); if (inp) inp.focus();
+}
+/* разбор дня: благодарности с подсказками, «+ ещё», урок; подставлено из раздела */
+function grEveHtml(date) {
+  const e = grEve(date), les = grLesDay(date);
+  return '<div class="dblk"><h3>Благодарность</h3><div class="dh">Не про торговлю, по желанию. Если записал днём в «Благодарностях» — уже здесь. Успехи дня — отдельно, ниже.</div>' +
+    '<div class="gr-rows">' + grRowsHtml(date, e.grat || [], j => 'data-i="g' + j + '"', true) + '</div><button type="button" class="btn sm" onclick="grAddRow(this,\'eve\',\'' + date + '\')">+ ещё</button>' +
+    (les ? '<div class="gr-lesson"><b>Благодарен за урок</b><input data-i="les" value="' + esc(e.les || '') + '" placeholder="Что этот день тебе показал?"></div>' : '') +
+    '<div class="field" style="margin:8px 0 0"><label>Хороший момент вне рынка</label><input data-i="good" value="' + esc(e.good || '') + '" placeholder="Прогулка после окна"></div></div>';
+}
+/* запись из раздела: в тот же день разбора */
+function grSave(date) {
+  const box = $('#grToday'); if (!box) return;
+  const g = $$('#grToday [data-gr]').map(x => x.value.trim()).filter(Boolean).map(s => s.slice(0, 300)), l = $('#grToday [data-grl]'), gd = $('#grToday [data-grg]');
+  const d = dscDay(date), e = d.eve = d.eve || {};
+  if (g.length) e.grat = g; else delete e.grat;
+  if (l) { const v = l.value.trim().slice(0, 300); if (v) e.les = v; else delete e.les; }
+  if (gd) { const v = gd.value.trim().slice(0, 300); if (v) e.good = v; else delete e.good; }
+  if (!Object.keys(e).length) delete d.eve;
+  saveDSC(); if (typeof markDirty === 'function') markDirty(); grStatsRender();
+  clearTimeout(grPushT); grPushT = setTimeout(() => grPush(date), 2500);
+}
+function grSnap(date) { const e = grEve(date), o = {}; if ((e.grat || []).length) o.g = e.grat.slice(0, 10); if (e.les) o.les = e.les; if (e.good) o.good = e.good; o.gs = gratStats().streak; return o; }
+function grPush(date) { try { if (typeof dscSrv === 'function' && dscSrv() && dscTeam()) dscCall('/d/day/put', { date, patch: { gr: grSnap(date) } }).catch(() => {}); } catch (e) {} }
+document.addEventListener('input', e => { const t = e.target; if (!t || !t.closest || !window.GR_READY || !t.closest('#grToday')) return; grSave(dscToday()); });
+/* статистика и календарь */
+function grCnt(date) { const e = grEve(date); return (e.grat || []).length; }
+function grStatsHtml() {
+  const st = gratStats(), n = new Date(); n.setDate(1); n.setMonth(n.getMonth() + GR_M);
+  const y = n.getFullYear(), m = n.getMonth(), days = new Date(y, m + 1, 0).getDate(), first = (new Date(y, m, 1).getDay() + 6) % 7, today = dscToday();
+  const MN = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+  let cal = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'].map(d => '<i class="h">' + d + '</i>').join('') + '<i class="h"></i>'.repeat(first);
+  for (let d = 1; d <= days; d++) { const k = y + '-' + P2(m + 1) + '-' + P2(d), c = grCnt(k), ls = !!grEve(k).les;
+    cal += '<i class="' + (c >= 3 ? 'l3' : c === 2 ? 'l2' : c === 1 ? 'l1' : '') + (k === today ? ' t' : '') + '" title="' + (c ? c + ' ' + plural(c, ['запись', 'записи', 'записей']) : 'нет записей') + (ls ? ' · урок' : '') + '">' + d + (ls ? '<u></u>' : '') + '</i>'; }
+  return '<div class="gr-st"><div><b>' + st.streak + '</b><span>' + plural(st.streak, ['день', 'дня', 'дней']) + ' подряд</span></div><div><b>' + st.month + '</b><span>' + plural(st.month, ['день', 'дня', 'дней']) + ' в этом месяце</span></div><div><b>' + st.total + '</b><span>' + plural(st.total, ['запись', 'записи', 'записей']) + ' всего</span></div></div>' +
+    '<div class="card" style="margin-bottom:14px"><div class="dl-h"><h2 style="margin:0">' + MN[m] + (y !== new Date().getFullYear() ? ' ' + y : '') + '</h2><span class="row" style="gap:6px"><button class="btn sm" onclick="GR_M--;grStatsRender()">←</button>' + (GR_M < 0 ? '<button class="btn sm" onclick="GR_M++;grStatsRender()">→</button>' : '') + '</span></div>' +
+    '<div class="gr-cal" style="margin-top:10px">' + cal + '</div><div class="mut" style="font-size:11.5px;margin-top:6px">Цвет — сколько записей за день, точка — урок.</div></div>' + grRemHtml();
+}
+function grRemHtml() {
+  const st = gratStats(), ks = st.keys.filter(k => k !== dscToday()); if (!ks.length) return '';
+  if (!GR_REM || !grEve(GR_REM.k).grat) { const k = ks[Math.floor(Math.random() * ks.length)], g = grEve(k).grat; GR_REM = { k, t: g[Math.floor(Math.random() * g.length)] }; }
+  return '<div class="gr-rem"><small>Вспомнить · ' + dFull(GR_REM.k + 'T00:00:00Z') + '</small>♡ ' + esc(GR_REM.t) + '<div style="margin-top:8px"><button class="btn sm" onclick="GR_REM=null;grStatsRender()">Ещё ↻</button></div></div>';
+}
+function grStatsRender() { const b = $('#grStats'); if (b) b.innerHTML = grStatsHtml(); const s = $('#grSub'); if (s) { const st = gratStats(); s.textContent = 'Записи вне рынка · ' + (st.streak ? st.streak + ' ' + plural(st.streak, ['день', 'дня', 'дней']) + ' подряд' : 'серия ещё не началась'); } }
+function grFeedHtml() {
+  const q = (($('#grQ') || {}).value || '').toLowerCase().trim();
+  const ks = Object.keys(DSC.days || {}).filter(k => { const e = grEve(k); return (e.grat || []).length || e.les || e.good; }).sort().reverse()
+    .filter(k => { if (!q) return true; const e = grEve(k); return [].concat(e.grat || [], e.les || [], e.good || []).join(' ').toLowerCase().includes(q); });
+  if (!ks.length) return '<div class="mut" style="font-size:13px;padding:8px 0">' + (q ? 'Ничего не найдено' : 'Пока пусто — первая запись появится здесь.') + '</div>';
+  return ks.slice(0, GR_N).map(k => { const e = grEve(k); return '<div class="d"><span>' + dFull(k + 'T00:00:00Z') + '</span>' + (e.grat || []).map(g => '<div>♡ ' + esc(g) + '</div>').join('') +
+    (e.les ? '<div class="ls">✦ Урок: ' + esc(e.les) + '</div>' : '') + (e.good ? '<div class="mut">Хороший момент: ' + esc(e.good) + '</div>' : '') + '</div>'; }).join('') +
+    (ks.length > GR_N ? '<button class="btn sm" style="margin-top:8px" onclick="GR_N+=20;grFeedRender()">Показать ещё</button>' : '');
+}
+function grFeedRender() { const b = $('#grFeed'); if (b) b.innerHTML = grFeedHtml(); }
+function renderGrat() {
+  const box = $('#grBody'); if (!box) return;
+  const t = dscToday(), e = grEve(t), les = grLesDay(t), W = ['воскресенье', 'понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота'], d = new Date();
+  box.innerHTML = '<div class="gr-g2"><div class="card"><div class="dl-h"><h2 style="margin:0">Сегодня · ' + W[d.getDay()] + ', ' + d.getDate() + ' ' + ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'][d.getMonth()] + '</h2><span class="mut" style="font-size:12px">сохраняется само</span></div>' +
+    '<p class="mut" style="font-size:12.5px;margin:4px 0 14px">Не про торговлю. Конкретно и коротко: кто, что, когда. Эти же записи будут в вечернем разборе «Допуска дня».</p>' +
+    '<div id="grToday"><div class="gr-rows">' + grRowsHtml(t, e.grat || [], j => 'data-gr="' + j + '"') + '</div><button type="button" class="btn sm" onclick="grAddRow(this,\'pg\',\'' + t + '\')">+ ещё</button>' +
+    (les ? '<div class="gr-lesson"><b>Благодарен за урок</b><div class="mut" style="font-size:12px;margin-bottom:6px">Сегодня были сделки, стоп или отклонение. Что этот день тебе показал?</div><input data-grl value="' + esc(e.les || '') + '" placeholder="Таймер работает, только если я его ставлю"></div>' : '') +
+    '<div class="field" style="margin:10px 0 0"><label>Хороший момент вне рынка</label><input data-grg value="' + esc(e.good || '') + '" placeholder="Сын сам дочитал книгу"></div></div></div>' +
+    '<div id="grStats"></div></div>' +
+    '<div class="card gr-feed" style="margin-top:14px"><div class="dl-h"><h2 style="margin:0">Лента</h2><input id="grQ" placeholder="поиск: семья, прогулка…" style="width:220px" oninput="GR_N=10;grFeedRender()"></div><div id="grFeed"></div></div>';
+  grStatsRender(); grFeedRender();
+}
+/* «Допуск дня»: короткая карточка вместо копилки */
+function grDiscCard() {
+  const st = gratStats(); if (!st.keys.length) return '';
+  return '<div class="dcall gr-dc" style="margin-bottom:14px"><b>Копилка благодарностей · ' + st.streak + ' ' + plural(st.streak, ['день', 'дня', 'дней']) + ' подряд</b>' + (grRemHtml() ? '♡ ' + esc(GR_REM.t) + ' <span class="mut">· ' + dFull(GR_REM.k + 'T00:00:00Z') + '</span> ' : '') +
+    '<span role="button" class="btn sm" style="margin-left:6px" onclick="go(\'grat\')">Открыть «Благодарности»</span></div>';
+}
+/* наставнику: благодарности, записанные в разделе (если разбора за день ещё нет) */
+function grTeamHtml(g) {
+  if (!g || typeof g !== 'object' || !((g.g || []).length || g.les || g.good)) return '';
+  return '<div class="teamday"><b>Благодарности</b>' + (g.g || []).map(x => '<div>♡ ' + esc(x) + '</div>').join('') + (g.les ? '<div><span class="mut">Урок:</span> ' + esc(g.les) + '</div>' : '') +
+    (g.good ? '<div><span class="mut">Хороший момент:</span> ' + esc(g.good) + '</div>' : '') + (g.gs ? '<div class="mut" style="font-size:11.5px">Серия: ' + g.gs + ' ' + plural(g.gs, ['день', 'дня', 'дней']) + '</div>' : '') + '</div>';
+}
+/* PDF «Старта» для куратора */
+function grPdfHtml() {
+  const st = gratStats(); if (!st.keys.length) return '';
+  return '<div class="rh">Благодарности</div><table class="rtab sm"><tbody><tr><td style="width:34%"><b>Серия</b></td><td>' + st.streak + ' ' + plural(st.streak, ['день', 'дня', 'дней']) + ' подряд · ' + st.month + ' в этом месяце · всего ' + st.total + ' ' + plural(st.total, ['запись', 'записи', 'записей']) + '</td></tr>' +
+    st.keys.slice(-5).reverse().map(k => { const e = grEve(k); return '<tr><td>' + dFull(k + 'T00:00:00Z') + '</td><td>' + e.grat.map(esc).join('<br>') + (e.les ? '<br><i>Урок: ' + esc(e.les) + '</i>' : '') + '</td></tr>'; }).join('') + '</tbody></table>';
+}
+(function () {
+  const css = document.createElement('style');
+  css.textContent = `
+.gr-g2{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:14px;align-items:start}@media(max-width:1000px){.gr-g2{grid-template-columns:1fr}}
+.gr-i{display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;align-items:start;margin-bottom:10px}
+.gr-i>span{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:rgba(255,105,140,.14);color:#ff6b8f;font-size:13px;margin-top:2px}
+.gr-i label{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;color:var(--tx2);margin:0 0 4px;text-transform:none;letter-spacing:0;font-weight:400}
+.gr-i label a{color:var(--acc2);font-size:11.5px;cursor:pointer;white-space:nowrap}.gr-i input{width:100%}
+.gr-lesson{background:rgba(224,168,82,.10);border-radius:12px;padding:10px 12px;margin:10px 0 4px}.gr-lesson input{width:100%}
+.gr-lesson>b{display:block;font-size:11px;letter-spacing:.5px;text-transform:uppercase;color:var(--warn);margin-bottom:4px}
+.gr-st{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.gr-st div{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:10px 12px}.gr-st b{display:block;font-size:22px;color:#ff6b8f}.gr-st span{font-size:11.5px;color:var(--tx3)}
+.gr-cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;max-width:340px}
+.gr-cal i{aspect-ratio:1;border-radius:6px;background:var(--bg3);display:grid;place-items:center;font-style:normal;font-size:10.5px;color:var(--tx3);position:relative}
+.gr-cal i.l1{background:rgba(255,105,140,.25);color:var(--tx)}.gr-cal i.l2{background:rgba(255,105,140,.45);color:var(--tx)}.gr-cal i.l3{background:rgba(255,105,140,.7);color:#fff}
+.gr-cal i.h{background:none}.gr-cal i.t{outline:2px solid var(--acc)}.gr-cal u{position:absolute;bottom:3px;width:4px;height:4px;border-radius:50%;background:var(--warn)}
+.gr-feed .d{padding:10px 0;border-bottom:1px dashed var(--line);font-size:13px;line-height:1.6}.gr-feed .d:last-of-type{border-bottom:0}.gr-feed .d>span{font-size:11.5px;color:var(--tx3)}.gr-feed .ls{color:var(--warn)}
+.gr-rem{background:linear-gradient(135deg,rgba(255,105,140,.14),rgba(10,132,255,.10));border-radius:14px;padding:14px 16px;font-size:14px;line-height:1.55}.gr-rem small{display:block;color:var(--tx3);font-size:11.5px;margin-bottom:4px}
+@media(max-width:600px){#grQ{width:140px!important}}`;
+  document.head.appendChild(css);
+  const nav = document.getElementById('nav'), after = nav && (nav.querySelector('button[data-p="week"]') || nav.querySelector('button[data-p="bal"]'));
+  if (after && !nav.querySelector('button[data-p="grat"]')) { const b = document.createElement('button'); b.dataset.p = 'grat'; b.innerHTML = '<span class="ic">♡</span>Благодарности'; b.onclick = () => go('grat'); after.parentNode.insertBefore(b, after.nextSibling); }
+  const og = go; window.go = go = function (p) { og(p); if (p === 'grat') renderGrat(); };
+  if (typeof uiNavApply === 'function') uiNavApply();
+})();
+var GR_READY = true;
+if (typeof currentPage !== 'undefined') { if (currentPage === 'grat') renderGrat(); else if (currentPage === 'disc' && typeof renderDisc === 'function') { try { renderDisc(); } catch (e) {} } }
 
 </script>
 </body>
