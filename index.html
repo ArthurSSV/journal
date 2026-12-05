@@ -8400,6 +8400,15 @@ function dscAccDay(a, today) {
   const start = (+a.balance || 0) + before;
   return { start, net, n, pct: start > 0 ? net / start * 100 : 0, lim: +a.ddLimit > 0 ? +a.ddLimit : 2 };
 }
+/* недельный предел в R и максимум сделок за день (задаются в «Старт → Риск и стоп»); ST объявлен ниже по файлу — читаем через try */
+function dscLims() { try { const w = stN(ST.wkR), m = Math.round(stN(ST.maxT)); return { wk: w > 0 ? w : 0, mt: m > 0 ? m : 0 }; } catch (e) { return { wk: 0, mt: 0 }; } }
+function dscMonday(today) { const d = new Date(today + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7); return d.toISOString().slice(0, 10); }
+function dscAccWeek(a, today) {
+  const mon = dscMonday(today), r1 = (+a.balance || 0) * (+a.risk || 0) / 100; let net = 0;
+  accTrades(a.id).forEach(t => { const k = dOnly(t.closeTime || t.openTime); if (k >= mon && k <= today) net += +t.net || 0; });
+  return { wNet: net, wr: r1 > 0 ? net / r1 : 0, r1 };
+}
+function rTxt(v) { return (v > 0 ? '+' : v < 0 ? '−' : '') + nf(Math.abs(v), 1) + 'R'; }
 function dscEval() {
   const today = dscToday(), cfg = dscCfg(), day = dscDay(today), now = Date.now();
   const res = { code: 'ok', text: 'Допуск есть', accs: [], today };
@@ -8410,17 +8419,22 @@ function dscEval() {
     let st = 'ok';
     if (x.pct <= -thr + 1e-9) st = k < (+cfg.reMax || 0) ? 'stop' : 'final';
     else if (last && last.until > now) st = 'pause';
-    res.accs.push(Object.assign({ id: a.id, name: a.name, k, thr, st, until: last ? last.until : 0 }, x));
+    const L = dscLims(), w = dscAccWeek(a, today);
+    if (st !== 'final' && L.wk && w.r1 > 0 && w.wr <= -L.wk + 1e-9) st = 'week';
+    else if (st !== 'final' && st !== 'stop' && L.mt && x.n >= L.mt) st = 'maxt';
+    res.accs.push(Object.assign({ id: a.id, name: a.name, k, thr, st, until: last ? last.until : 0, wl: L.wk, tm: L.mt }, x, w));
   });
   const ev = dscLastTradeDay(today), evNeed = ev && (!DSC.since || ev >= DSC.since) && !(DSC.days[ev] || {}).evening;
   const ov = day.ov && day.ov.v;
-  const worst = ['final', 'stop', 'pause'].map(s => res.accs.find(a => a.st === s)).find(Boolean);
+  const worst = ['final', 'week', 'stop', 'maxt', 'pause'].map(s => res.accs.find(a => a.st === s)).find(Boolean);
   if (ov === 'deny') { res.code = 'deny'; res.text = 'Наставник запретил торговлю сегодня' + (day.ov.reason ? ': ' + day.ov.reason : ''); }
   else if (ov === 'allow') { res.code = 'ok'; res.text = 'Допуск выдан наставником' + (day.ov.reason ? ': ' + day.ov.reason : ''); }
   else if (evNeed) { res.code = 'evening'; res.text = 'Нет допуска: не сделан разбор дня ' + dFull(ev + 'T00:00:00Z'); }
   else if (!day.morning) { res.code = 'morning'; res.text = 'Нет допуска: не заполнен утренний чек-лист'; }
+  else if (worst && worst.st === 'week') { res.code = 'week'; res.text = 'Недельный предел: «' + worst.name + '» ' + rTxt(worst.wr) + ' при пределе −' + nf(worst.wl, 1) + 'R — до понедельника'; }
   else if (worst && worst.st === 'final') { res.code = 'final'; res.text = 'Стоп до завтра: «' + worst.name + '» ' + nf(worst.pct, 2) + '%'; }
   else if (worst && worst.st === 'stop') { res.code = 'stop'; res.text = 'Стоп: «' + worst.name + '» ' + nf(worst.pct, 2) + '% (лимит ' + nf(worst.thr, 1) + '%)'; }
+  else if (worst && worst.st === 'maxt') { res.code = 'maxt'; res.text = 'Лимит сделок: «' + worst.name + '» ' + worst.n + ' из ' + worst.tm + ' — до завтра'; }
   else if (worst && worst.st === 'pause') { res.code = 'pause'; res.text = 'Пауза после стопа до ' + new Date(worst.until).toTimeString().slice(0, 5); }
   if (evNeed) res.evDate = ev;
   if (res.code === 'ok' && goalsOf().stopOnGoal) { const A = goalAmt(), F = goalFacts(); if (A.d > 0 && F.d >= A.d) { res.code = 'goal'; res.text = 'Цель дня выполнена: ' + gMoney(F.d, true) + ' — заверши торговлю, не раздавай прибыль'; } }
@@ -8430,17 +8444,19 @@ let DSC_ST = { code: 'off', accs: [] }, dscPrevStops = null;
 function dscApply() {
   const r = dscEval(); DSC_ST = r;
   // новые стопы — уведомление и запись в события дня
-  const stops = r.accs.filter(a => a.st === 'stop' || a.st === 'final').map(a => a.id + ':' + a.st).join(',');
+  const SST = ['stop', 'final', 'week', 'maxt'], stops = r.accs.filter(a => SST.includes(a.st)).map(a => a.id + ':' + a.st).join(',');
   if (dscPrevStops !== null && stops && stops !== dscPrevStops && dscActive()) {
-    const a = r.accs.find(x => (x.st === 'stop' || x.st === 'final') && dscPrevStops.indexOf(x.id + ':' + x.st) < 0);
-    if (a) { dscNotify('Стоп на сегодня', '«' + a.name + '»: ' + nf(a.pct, 2) + '% при лимите ' + nf(a.thr, 1) + '%'); dscLog('Стоп: «' + a.name + '» ' + nf(a.pct, 2) + '%'); }
+    const a = r.accs.find(x => SST.includes(x.st) && dscPrevStops.indexOf(x.id + ':' + x.st) < 0);
+    if (a && a.st === 'week') { dscNotify('Стоп до понедельника', '«' + a.name + '»: неделя ' + rTxt(a.wr) + ' при пределе −' + nf(a.wl, 1) + 'R'); dscLog('Недельный предел: «' + a.name + '» ' + rTxt(a.wr)); }
+    else if (a && a.st === 'maxt') { dscNotify('Лимит сделок', '«' + a.name + '»: ' + a.n + ' из ' + a.tm + ' — на сегодня всё'); dscLog('Лимит сделок: «' + a.name + '» ' + a.n + ' из ' + a.tm); }
+    else if (a) { dscNotify('Стоп на сегодня', '«' + a.name + '»: ' + nf(a.pct, 2) + '% при лимите ' + nf(a.thr, 1) + '%'); dscLog('Стоп: «' + a.name + '» ' + nf(a.pct, 2) + '%'); }
   }
   dscPrevStops = stops;
   const pill = $('#dscPill');
   if (pill) {
     pill.style.display = dscActive() ? '' : 'none';
     pill.className = 'dscpill ' + (r.code === 'ok' || r.code === 'goal' ? 'ok' : ['morning', 'evening', 'pause'].includes(r.code) ? 'wait' : 'bad');
-    pill.innerHTML = '<b>' + (r.code === 'goal' ? '★ Цель дня' : r.code === 'ok' ? '✓ Допуск' : ['stop', 'final', 'deny'].includes(r.code) ? '■ Стоп' : r.code === 'pause' ? '◔ Пауза' : '✕ Нет допуска') + '</b><span>' + esc(r.text) + '</span>';
+    pill.innerHTML = '<b>' + (r.code === 'goal' ? '★ Цель дня' : r.code === 'ok' ? '✓ Допуск' : ['stop', 'final', 'deny', 'week', 'maxt'].includes(r.code) ? '■ Стоп' : r.code === 'pause' ? '◔ Пауза' : '✕ Нет допуска') + '</b><span>' + esc(r.text) + '</span>';
   }
   dscGate();
   if (currentPage === 'disc') renderDisc();
@@ -8454,8 +8470,8 @@ function dscGate() {
   const lock = dscLocked() && LOCKED.includes(currentPage);
   g.style.display = lock ? '' : 'none';
   LOCKED.forEach(p => { const sec = $('#p-' + p); if (sec) sec.classList.toggle('dsclock', lock && currentPage === p); });
-  if (lock) g.innerHTML = '<div class="dscgate ' + (['morning', 'evening', 'pause'].includes(DSC_ST.code) ? 'wait' : 'bad') + '"><div class="big">' + (['stop', 'final', 'deny'].includes(DSC_ST.code) ? '■' : '✕') + '</div><h2>' +
-    ({ morning: 'Допуска нет', evening: 'Допуска нет', pause: 'Пауза', stop: 'Стоп на сегодня', final: 'Стоп до завтра', deny: 'Торговля запрещена' }[DSC_ST.code] || 'Допуска нет') + '</h2><p>' + esc(DSC_ST.text) + '</p>' +
+  if (lock) g.innerHTML = '<div class="dscgate ' + (['morning', 'evening', 'pause'].includes(DSC_ST.code) ? 'wait' : 'bad') + '"><div class="big">' + (['stop', 'final', 'deny', 'week', 'maxt'].includes(DSC_ST.code) ? '■' : '✕') + '</div><h2>' +
+    ({ morning: 'Допуска нет', evening: 'Допуска нет', pause: 'Пауза', stop: 'Стоп на сегодня', final: 'Стоп до завтра', deny: 'Торговля запрещена', week: 'Стоп до понедельника', maxt: 'Лимит сделок на сегодня' }[DSC_ST.code] || 'Допуска нет') + '</h2><p>' + esc(DSC_ST.text) + '</p>' +
     '<button class="btn pri" onclick="go(\'disc\')">' + (DSC_ST.code === 'evening' ? 'Сделать разбор дня' : DSC_ST.code === 'morning' ? 'Заполнить чек-лист' : DSC_ST.code === 'stop' ? 'Повторный допуск' : 'Открыть «Допуск дня»') + '</button></div>';
 }
 function dscNotify(title, body) {
@@ -8471,8 +8487,8 @@ function dscLog(t) { const d = dscDay(dscToday()); d.log = (d.log || []).concat(
 let dscPushT = 0;
 function dscPushStatus(r) {
   if (!dscSrv() || !dscActive()) return;
-  const accs = {}; r.accs.filter(a => a.n || a.st !== 'ok').forEach(a => accs[a.id] = { name: a.name, pct: a.pct, lim: a.thr, stop: a.st === 'stop' || a.st === 'final', stop2: a.st === 'final', trades: a.n });
-  const sig = r.code + '|' + Object.keys(accs).map(k => k + ':' + Math.round(accs[k].pct * 10) + ':' + accs[k].stop + accs[k].stop2).join(',');
+  const accs = {}; r.accs.filter(a => a.n || a.st !== 'ok' || Math.abs(a.wr) >= 0.05).forEach(a => accs[a.id] = { name: a.name, pct: a.pct, lim: a.thr, stop: a.st === 'stop' || a.st === 'final', stop2: a.st === 'final', trades: a.n, wr: Math.round(a.wr * 10) / 10, wl: a.wl, tm: a.tm, wk: a.st === 'week', mt: a.st === 'maxt' });
+  const sig = r.code + '|' + Object.keys(accs).map(k => k + ':' + Math.round(accs[k].pct * 10) + ':' + accs[k].stop + accs[k].stop2 + ':' + accs[k].wr + accs[k].wk + accs[k].mt + accs[k].trades).join(',');
   const key = r.today + '|' + sig, old = DSC.pushed.sig || '';
   if (old === key) return;
   const urgent = !old || old.split('|')[0] !== r.today || old.split('|')[1] !== r.code;
@@ -8579,10 +8595,11 @@ function renderDisc(force) {
         '<div style="font-size:13px;line-height:1.7">' + (x.mode ? '<span class="pill">' + esc(DAY_MODE[x.mode] || '') + '</span> ' : '') + (x.win ? '<span class="pill">окно ' + esc(winTxt(x.win)) + '</span>' : '') +
         (x.sched ? '<div style="margin-top:6px">' + esc(x.sched).replace(/\n/g, '<br>') + '</div>' : '') + '</div></div>'; }
     h += '<div class="card" style="margin-bottom:14px"><h2>Просадка дня по счетам</h2><div class="dscaccs">' + r.accs.map(a =>
-      '<div class="dscacc"><div style="flex:1;min-width:140px"><b>' + esc(a.name) + '</b><div class="mut" style="font-size:11.5px">' + a.n + ' ' + plural(a.n, ['сделка', 'сделки', 'сделок']) + ' сегодня · баланс на начало дня ' + nf(a.start, 0) + '</div></div>' +
+      '<div class="dscacc"><div style="flex:1;min-width:140px"><b>' + esc(a.name) + '</b><div class="mut" style="font-size:11.5px">' + a.n + (a.tm ? ' из ' + a.tm + ' ' + plural(a.tm, ['сделки', 'сделок', 'сделок']) : ' ' + plural(a.n, ['сделка', 'сделки', 'сделок'])) + ' сегодня · баланс на начало дня ' + nf(a.start, 0) + '</div>' +
+        (a.r1 > 0 ? '<div class="mut" style="font-size:11.5px">неделя <b class="' + (a.wr < 0 ? 'dn' : a.wr > 0 ? 'up' : '') + '">' + rTxt(a.wr) + '</b>' + (a.wl ? ' · предел −' + nf(a.wl, 1) + 'R' : '') + '</div>' : '') + '</div>' +
         '<div style="text-align:right"><b class="' + (a.pct < 0 ? 'dn' : a.pct > 0 ? 'up' : '') + '">' + (a.pct > 0 ? '+' : '') + nf(a.pct, 2) + '%</b><div class="mut" style="font-size:11.5px">лимит −' + nf(a.thr, 1) + '%</div></div>' +
         '<div style="min-width:140px;text-align:right">' + (a.st === 'ok' ? '<span class="pill b">допуск</span>' : a.st === 'pause' ? '<span class="pill">пауза до ' + new Date(a.until).toTimeString().slice(0, 5) + '</span>' :
-          a.st === 'final' ? '<span class="pill s">стоп до завтра</span>' : '<button class="btn sm" onclick="dscReOpen=\'' + a.id + '\';renderDisc()">Повторный допуск</button>') + '</div></div>' +
+          a.st === 'final' ? '<span class="pill s">стоп до завтра</span>' : a.st === 'week' ? '<span class="pill s">стоп до понедельника</span>' : a.st === 'maxt' ? '<span class="pill s">лимит сделок</span>' : '<button class="btn sm" onclick="dscReOpen=\'' + a.id + '\';renderDisc()">Повторный допуск</button>') + '</div></div>' +
         (dscReOpen === a.id && a.st === 'stop' ? '<div class="dscre"><p class="mut" style="font-size:12px;margin-bottom:8px">Ответь честно и подробно' + (team ? ' — ответы увидит наставник' : '') + '. Дальше — пауза ' + (+cfg.pause || 0) + ' мин, затем торговля до −' + nf(a.thr + (+cfg.reExtra || 1), 1) + '% за день.</p>' +
           dscForm('dsc_re_' + a.id, cfg.reentry) + '<button class="btn pri" onclick="dscReentry(\'' + a.id + '\')">Отправить и вернуться</button></div>' : '')
     ).join('') + '</div></div>';
@@ -8595,7 +8612,7 @@ function renderDisc(force) {
   }
   h += '<div class="card"><h2>Команда</h2>';
   if (!dscSrv()) h += '<p class="mut" style="font-size:12.5px;margin-top:6px">Чтобы вступить в команду наставника, войди через Google: Настройки → Google Диск.</p>';
-  else if (team) h += '<p style="font-size:13px;margin:6px 0">«' + esc(team.name) + '» · наставник ' + esc(team.mentorEmail || '') + '</p><p class="mut" style="font-size:12px;margin-bottom:10px">Наставник видит статус допуска, проценты просадки, ответы повторного допуска, утренний чек-лист (режим, состояние, окно, план дня) и вечерний разбор (ритуал, отклонения, изменение на завтра, благодарность и успехи). Сделки и суммы — нет.</p><button class="btn sm" onclick="dscLeave()">Выйти из команды</button>';
+  else if (team) h += '<p style="font-size:13px;margin:6px 0">«' + esc(team.name) + '» · наставник ' + esc(team.mentorEmail || '') + '</p><p class="mut" style="font-size:12px;margin-bottom:10px">Наставник видит статус допуска, проценты просадки, результат недели в R и число сделок, ответы повторного допуска, утренний чек-лист (режим, состояние, окно, план дня) и вечерний разбор (ритуал, отклонения, изменение на завтра, благодарность и успехи). Сделки и суммы — нет.</p><button class="btn sm" onclick="dscLeave()">Выйти из команды</button>';
   else h += '<p class="mut" style="font-size:12.5px;margin:6px 0 10px">Есть код от наставника? Вступи в команду — правила допуска будет задавать он.</p><div class="row" style="gap:6px;max-width:380px;flex-wrap:nowrap"><input id="dscCode" placeholder="Код, например K7M2QX" style="text-transform:uppercase"><button class="btn pri" onclick="dscJoin()">Вступить</button></div>';
   if (dscActive() && !team) h += '<div style="margin-top:12px"><button class="btn sm" onclick="dscEnable(false)">Выключить режим допуска</button></div>';
   h += '</div>';
@@ -8992,7 +9009,8 @@ async function renderTeam(refresh) {
       (d.ov ? '<button class="btn sm" onclick="teamAct(\'' + r.sub + '\',\'clear\')">Обычные правила</button>' : '') + '</div></div>' +
       '<div class="teamgrid"><div><span class="mut">Утро</span><b class="' + (d.morning ? 'up' : 'mut') + '">' + (d.morning ? '✓ ' + new Date(d.morning).toTimeString().slice(0, 5) : '—') + '</b></div>' +
       '<div><span class="mut">Разбор накануне</span><b class="' + (p.evening ? 'up' : 'mut') + '">' + (p.evening ? '✓' : '—') + '</b></div>' +
-      accs.map(a => '<div><span class="mut">' + esc(a.name) + '</span><b class="' + (a.stop ? 'dn' : a.pct < 0 ? 'warn' : 'up') + '">' + (a.pct > 0 ? '+' : '') + nf(a.pct, 2) + '%</b><span class="mut" style="font-size:11px">лимит −' + nf(a.lim, 1) + '% · ' + a.trades + ' сд.' + (a.stop2 ? ' · стоп до завтра' : a.stop ? ' · стоп' : '') + '</span></div>').join('') + '</div>' +
+      accs.map(a => '<div><span class="mut">' + esc(a.name) + '</span><b class="' + (a.stop || a.wk || a.mt ? 'dn' : a.pct < 0 ? 'warn' : 'up') + '">' + (a.pct > 0 ? '+' : '') + nf(a.pct, 2) + '%</b><span class="mut" style="font-size:11px">лимит −' + nf(a.lim, 1) + '% · ' + a.trades + (a.tm ? ' из ' + a.tm : '') + ' сд.' + (a.stop2 ? ' · стоп до завтра' : a.stop ? ' · стоп' : '') + (a.mt ? ' · лимит сделок' : '') + '</span>' +
+        (a.wr != null ? '<span class="' + (a.wk ? 'dn' : 'mut') + '" style="font-size:11px;display:block">неделя ' + rTxt(+a.wr || 0) + (a.wl ? ' из −' + nf(a.wl, 1) + 'R' : '') + (a.wk ? ' · стоп до понедельника' : '') + '</span>' : '') + '</div>').join('') + '</div>' +
       teamDayHtml(d, p, TB.date) +
       ((d.re || []).length ? '<div class="teamre"><b style="font-size:12.5px">Повторный допуск: ' + d.re.length + '</b>' + d.re.map(x => '<div class="mut" style="font-size:11.5px;margin-top:6px">' + new Date(x.at).toTimeString().slice(0, 5) + ' · ' + esc((d.accs && d.accs[x.acc] && d.accs[x.acc].name) || '') + '</div>' + (x.ans || []).map(q => '<div style="font-size:12.5px;margin:2px 0"><span class="mut">' + esc(q.q.replace(/:\s*$/, '')) + ':</span> ' + esc(q.a) + '</div>').join('')).join('') + '</div>' : '') +
       '<div style="text-align:right;margin-top:6px"><button class="btn sm" style="color:var(--dn)" onclick="teamKick(\'' + r.sub + '\',\'' + esc(r.email) + '\')">Удалить из команды</button></div></div>';
@@ -9167,11 +9185,14 @@ const PT = {
 };
 const stN = v => parseFloat(String(v == null ? '' : v).replace(/\s/g, '').replace(',', '.')) || 0;
 const stM = v => nf(Math.round(v), 0) + ' $';
+/* риск на сделку задаёт трейдер (по умолчанию 0,3%), недельный предел в R и максимум сделок за день — для «Допуска дня» */
+function stRisk() { const v = stN(ST.riskPct); return v > 0 && v <= 5 ? v : 0.3; }
+const stRp = v => String(Math.round(v * 100) / 100).replace('.', ',');
 function stTest() { const c = { A: 0, B: 0, C: 0 }; (ST.test || []).forEach(x => { if (c[x] != null) c[x]++; }); const done = (ST.test || []).filter(Boolean).length;
   const top = done ? Object.keys(c).sort((a, b) => c[b] - c[a])[0] : null; return { c, done, top }; }
 function stCalc() {
   const exp = stN(ST.exp), cush = stN(ST.cushion), cap = stN(ST.capital), dep = stN(ST.deposit) || +S.balance || 0;
-  return { exp, cush, cap, dep, months: exp ? cush / exp : 0, risk: dep * 0.003, stop: dep * 0.02, share: cap ? dep / cap * 100 : 0 };
+  const rp = stRisk(); return { exp, cush, cap, dep, rp, months: exp ? cush / exp : 0, risk: dep * rp / 100, stop: dep * 0.02, share: cap ? dep / cap * 100 : 0 };
 }
 function stChecks() {
   const k = stCalc(), t = stTest();
@@ -9225,12 +9246,14 @@ function stStepHtml() {
       return '<h2>Риск на сделку и стоп дня — в деньгах</h2><p class="st-lead">Риск постоянный: не растёт после стопов и не растёт после прибыли. Размер депозита не меняет правила — меняется только цена одного R.</p>' +
         '<div class="st-rk">' +
         '<div><span>Депозит</span><b>' + (d ? stM(d) : '—') + '</b><small>счёт «' + esc(S.name) + '»</small></div>' +
-        '<div class="hl"><span>1R · риск на сделку 0,3%</span><b>' + (d ? stM(k.risk) : '—') + '</b><small>столько теряю, если сработал стоп</small></div>' +
+        '<div class="hl"><span>1R · риск на сделку ' + stRp(k.rp) + '%</span><b>' + (d ? stM(k.risk) : '—') + '</b><small>столько теряю, если сработал стоп</small></div>' +
         '<div class="bd"><span>Стоп дня −2%</span><b>−' + (d ? stM(k.stop) : '—') + '</b><small>≈ ' + nf(k.stop / (k.risk || 1), 1) + ' стопа подряд — дальше терминал закрыт</small></div>' +
         '<div><span>Цель сделки при РР 1:3</span><b class="up">+' + (d ? stM(k.risk * 3) : '—') + '</b><small>не меньше 3R</small></div></div>' +
+        '<div class="st-lim">' + stF('Риск на сделку, %', stIn('riskPct', '0,3', 'text'), 'по умолчанию 0,3%; от 0,05 до 5') + stF('Недельный предел убытка, R', stIn('wkR', 'например 6', 'text'), 'пусто — без предела; неделя пн–вс') + stF('Максимум сделок за день', stIn('maxT', 'например 3', 'text'), 'пусто — без лимита') + '</div>' +
+        '<p class="st-hint" style="margin-top:6px">Недельный предел и лимит сделок работают в «Допуске дня»: при превышении — «Нет допуска» до понедельника или до завтра, снять может наставник.</p>' +
         '<label class="chk" style="margin-top:14px"><input type="checkbox" data-stc="riskOk"' + (ST.riskOk ? ' checked' : '') + '>Посчитал(а) и понимаю: эти цифры не меняются от настроения</label>' +
         '<div class="row" style="margin-top:12px"><button class="btn pri" onclick="stApplyRisk()">Применить к счёту и допуску</button><span class="mut" style="font-size:12.5px" id="stApplied">' +
-        (Math.abs(+S.risk - 0.3) < 1e-9 && +S.ddLimit === 2 ? '✓ В счёте стоит риск 0,3% и стоп дня 2%' : 'Сейчас в счёте: риск ' + nf(+S.risk, 1) + '%, лимит дня ' + nf(+S.ddLimit, 1) + '%') + '</span></div>';
+        (Math.abs(+S.risk - k.rp) < 1e-9 && +S.ddLimit === 2 ? '✓ В счёте стоит риск ' + stRp(k.rp) + '% и стоп дня 2%' : 'Сейчас в счёте: риск ' + nf(+S.risk, 1) + '%, лимит дня ' + nf(+S.ddLimit, 1) + '%') + '</span></div>';
     }
     case 3: {
       const t = stTest(), p = t.top && t.done === 10 ? PT[t.top] : null;
@@ -9259,7 +9282,7 @@ function stStepHtml() {
       const pc = (x, l, s) => '<label class="st-pc"><input type="checkbox" data-proc="' + x + '"' + (pr[x] !== false ? ' checked' : '') + '><span class="st-pcb">✓</span><b>' + l + '</b><small>' + s + '</small></label>';
       return '<h2>Цель месяца — в R и в процессе</h2><p class="st-lead">Курс не обещает процент прибыльных сделок, сделку каждый день и доход к сроку. Поэтому цели — не «+X $ в день», а результат месяца целиком и соблюдение правил.</p>' +
         '<div class="st-g2"><div class="field"><label>Результат месяца, R</label><div class="row" style="gap:8px;flex-wrap:nowrap"><input id="stRM" type="number" step="1" min="0" value="' + (g.rMonth || '') + '" placeholder="6" oninput="stGoalSet()"><b>R</b></div><div class="st-hint" id="stRMh">' + stRmHint() + '</div></div>' +
-        '<div class="field"><label>При этом</label><div class="st-fix">не больше −2% за день и риск 0,3% в каждой сделке</div></div></div>' +
+        '<div class="field"><label>При этом</label><div class="st-fix">не больше −2% за день и риск ' + stRp(stRisk()) + '% в каждой сделке</div></div></div>' +
         '<div class="fgtitle" style="margin:12px 0 8px">Цели процесса</div><div class="st-pcs">' +
         pc('rules', 'Ни одного нарушения правил', 'день без ошибок дисциплины и без выхода за −2%') +
         pc('passport', 'Паспорт до каждого входа', 'место, событие, момент, стоп, цель, объём — нет строки, нет сделки') +
@@ -9287,7 +9310,7 @@ function stSummary(mentor) {
     row('1 · Зачем', esc(ST.why) + (ST.firstWhen ? '<br><span class="mut">Первые деньги: ' + esc(ST.firstWhen) + ' — ' + esc(ST.firstWhy || '') + '</span>' : '')) +
     row('2 · Если депозит уйдёт в ноль', esc(ST.zero)) +
     row('3 · Три кошелька', k.exp ? 'Расходы ' + stM(k.exp) + '/мес · подушка ' + stM(k.cush) + ' (' + nf(k.months, 1) + ' мес.) · капитал ' + stM(k.cap) + ' · депозит ' + stM(k.dep) + ' (' + nf(k.share, 0) + '%)' : '') +
-    row('4 · Риск и стоп дня', k.dep ? '1R = <b>' + stM(k.risk) + '</b> (0,3%) · стоп дня <b>−' + stM(k.stop) + '</b> (−2%) · цель ≥ 3R = ' + stM(k.risk * 3) : '') +
+    row('4 · Риск и стоп дня', k.dep ? '1R = <b>' + stM(k.risk) + '</b> (' + stRp(k.rp) + '%) · стоп дня <b>−' + stM(k.stop) + '</b> (−2%) · цель ≥ 3R = ' + stM(k.risk * 3) : '') +
     row('5 · Время у графика', ST.hours ? esc(ST.hours) + ' ч · ' + esc(ST.window || '') + (ST.daysOff ? ' · выпадают: ' + esc(ST.daysOff) : '') : '') +
     row('6 · Мини-тест', p ? 'А ' + t.c.A + ' · Б ' + t.c.B + ' · В ' + t.c.C + ' → <b style="color:' + p.c + '">' + p.n + '</b>' : '') +
     row('7 · Сломаю первым', ST.rule ? esc(ST.rule) + '<br><span class="mut">Подпорка: ' + esc(ST.prop || '') + '</span>' : '') +
@@ -9316,14 +9339,14 @@ function renderStart() {
 }
 let stT = null;
 function stLive() { clearTimeout(stT); stT = setTimeout(() => { const a = document.activeElement, k = a && a.dataset ? a.dataset.st : null, pos = a && a.selectionStart;
-  if (STEP === 1 || STEP === 0) { renderStart(); if (k) { const el = $('#stBody [data-st="' + k + '"]'); if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch (e) {} } } } }, 350); }
+  if (STEP === 1 || STEP === 0 || STEP === 2) { renderStart(); if (k) { const el = $('#stBody [data-st="' + k + '"]'); if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch (e) {} } } } }, 350); }
 function stChartV(el) { ST.chart = ST.chart || {}; ST.chart[el.dataset.chartv] = el.value; ST.chart[el.dataset.chartv === 'zonesN' ? 'zones' : 'alerts'] = !!el.value.trim(); saveST(); }
 function stGo(i) { STEP = Math.max(0, Math.min(ST_STEPS.length - 1, i)); renderStart(); const m = document.querySelector('main') || document.scrollingElement; window.scrollTo({ top: 0, behavior: 'smooth' }); }
 function stAns(i, L) { ST.test = ST.test || []; ST.test[i] = L; const t = stTest(); if (t.done === 10 && t.top && !ST.rule) { ST.rule = PT[t.top].rule; ST.prop = PT[t.top].prop; } ST.type = t.top; saveST(); const y = window.scrollY; renderStart(); window.scrollTo(0, y); }
 function stApplyRisk() {
-  S.risk = 0.3; S.ddLimit = 2; ST.riskOk = true; saveST();
+  const rp = stRisk(); S.risk = rp; S.ddLimit = 2; ST.riskOk = true; saveST();
   if (stTest().top === 'C') { DSC.on = true; DSC.since = DSC.since || dscToday(); saveDSC(); }
-  saveS(); renderAll(); dscApply(); renderStart(); toast('Риск 0,3% и стоп дня 2% применены к счёту «' + S.name + '»');
+  saveS(); renderAll(); dscApply(); renderStart(); toast('Риск ' + stRp(rp) + '% и стоп дня 2% применены к счёту «' + S.name + '»');
 }
 function stGoalSet() {
   const g = goalsOf(); g.rMonth = +$('#stRM').value || 0;
@@ -9349,7 +9372,7 @@ function stPdf() {
   let h = '<div class="rpage"><div class="rhead"><div><div class="rt">Подготовка к старту · Модуль 0</div><div class="rs">Домашнее задание · клуб «Матрёшка»</div></div>' +
     '<div class="rmeta">' + (name ? '<b>' + esc(name) + '</b><br>' : '') + 'Счёт: ' + esc(S.name) + '<br>' + today + '</div></div>' +
     '<div class="rkpis"><div class="rk"><div class="rkk">Готовность</div><div class="rkv ' + (ok === ch.length ? 'g' : '') + '">' + ok + ' из ' + ch.length + '</div><div class="rkx">' + (ok === ch.length ? 'готово к зачёту' : 'есть пункты на доработку') + '</div></div>' +
-    '<div class="rk"><div class="rkk">1R · риск 0,3%</div><div class="rkv">' + (k.dep ? m(k.risk) : '—') + '</div><div class="rkx">депозит ' + (k.dep ? m(k.dep) : '—') + '</div></div>' +
+    '<div class="rk"><div class="rkk">1R · риск ' + stRp(k.rp) + '%</div><div class="rkv">' + (k.dep ? m(k.risk) : '—') + '</div><div class="rkx">депозит ' + (k.dep ? m(k.dep) : '—') + '</div></div>' +
     '<div class="rk"><div class="rkk">Стоп дня −2%</div><div class="rkv r">' + (k.dep ? '−' + m(k.stop) : '—') + '</div><div class="rkx">цель сделки ≥ 3R = ' + (k.dep ? m(k.risk * 3) : '—') + '</div></div>' +
     '<div class="rk"><div class="rkk">Психотип</div><div class="rkv">' + (p ? p.n : '—') + '</div><div class="rkx">' + (t.done ? 'А ' + t.c.A + ' · Б ' + t.c.B + ' · В ' + t.c.C : 'тест не пройден') + '</div></div></div>' +
     '<div class="rh">Проверка перед отправкой</div><table class="rtab sm"><tbody>' + ch.map(c => '<tr><td style="width:22px" class="' + (c[1] ? 'g' : 'r') + '"><b>' + (c[1] ? '✓' : '✗') + '</b></td><td>' + c[0] + '</td></tr>').join('') + '</tbody></table>' +
@@ -9357,7 +9380,7 @@ function stPdf() {
     row(1, 'Зачем вам трейдинг', v(ST.why) + (ST.firstWhen ? '<br>Первые деньги: <b>' + esc(ST.firstWhen) + '</b> — ' + v(ST.firstWhy) : '')) +
     row(2, 'Что изменится, если депозит уйдёт в ноль', v(ST.zero)) +
     row(3, 'Три кошелька', k.exp ? 'Расходы на месяц: <b>' + m(k.exp) + '</b><br>Подушка: <b>' + m(k.cush) + '</b> — ' + nf(k.months, 1) + ' мес. расходов<br>Торговый капитал: <b>' + m(k.cap) + '</b><br>На депозит: <b>' + m(k.dep) + '</b> — ' + nf(k.share, 0) + '% капитала' : v('')) +
-    row(4, 'Риск на сделку и стоп дня в деньгах', k.dep ? '0,3% от депозита = <b>' + m(k.risk) + '</b><br>−2% = <b>−' + m(k.stop) + '</b>' : v('')) +
+    row(4, 'Риск на сделку и стоп дня в деньгах', k.dep ? stRp(k.rp) + '% от депозита = <b>' + m(k.risk) + '</b><br>−2% = <b>−' + m(k.stop) + '</b>' + (stN(ST.wkR) ? '<br>Недельный предел: −' + stRp(stN(ST.wkR)) + 'R' : '') + (stN(ST.maxT) ? '<br>Максимум сделок за день: ' + Math.round(stN(ST.maxT)) : '') : v('')) +
     row(5, 'Часы у графика и окно', ST.hours ? esc(ST.hours) + ' ч в день · ' + v(ST.window) + (ST.daysOff ? '<br>Выпадают: ' + esc(ST.daysOff) : '') : v('')) +
     row(6, 'Результат мини-теста', p ? 'А ' + t.c.A + ' · Б ' + t.c.B + ' · В ' + t.c.C + ' → <b>' + p.n + '</b><br><span class="mut">' + p.d + '</span>' : v('')) +
     row(7, 'Где сломаю свои правила', ST.rule ? 'Правило: <b>' + esc(ST.rule) + '</b><br>Подпорка: ' + v(ST.prop) : v('')) +
@@ -9455,6 +9478,7 @@ function goalsPlanFact(date) {
 .st-rk{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 .st-rk>div{background:var(--bg2);border-radius:16px;padding:14px}.st-rk span{display:block;font-size:11.5px;color:var(--tx3)}.st-rk b{display:block;font-size:24px;letter-spacing:-.6px;margin:4px 0 2px}.st-rk small{font-size:11.5px;color:var(--tx3);line-height:1.4;display:block}
 .st-rk .hl{background:linear-gradient(135deg,rgba(10,132,255,.2),rgba(100,210,255,.08))}.st-rk .bd b{color:var(--dn)}
+.st-lim{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px}@media(max-width:700px){.st-lim{grid-template-columns:1fr}}
 .st-qz{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:10px}
 .st-q{background:var(--bg2);border-radius:14px;padding:12px}.st-qt{font-size:13.5px;font-weight:600;margin-bottom:8px;display:flex;gap:8px}.st-qt span{color:var(--tx3);font-weight:500;min-width:16px}
 .st-qa{display:flex;flex-direction:column;gap:4px}
@@ -9598,7 +9622,7 @@ function incRule() {
     return '<div class="inc-rule ' + (done ? 'ok' : '') + '"><span class="gc-l">Правило вывода · ' + esc(a.name) + '</span> ' + g.pct + '% прибыли в конце месяца · прибыль за прошлый месяц ' + incM(prof, true) +
       (done ? ' → <b class="up">выведено ' + incM(done.net) + ' ✓</b>' : ' → <b>пора вывести ' + incM(need) + '</b> <span role="button" class="btn sm" onclick="incNew(\'wd\',\'' + a.id + '\',' + Math.round(need) + ')">Оформить вывод</span>') + '</div>'; }).join('');
 }
-function renderIncome() {
+function incPayRender() {
   const box = $('#incBody'); if (!box) return;
   const ops = incOps(), t = incTot(ops), years = [...new Set(INC.ops.map(o => o.date.slice(0, 4)))].sort().reverse();
   $('#incSub').textContent = 'Все счета · ' + INC.ops.length + ' операций · выплаты, выводы и расходы на пропы';
@@ -9660,12 +9684,152 @@ function incSave() {
 function incDel(id) { INC.ops = INC.ops.filter(x => x.id !== id); saveINC(); $('#incOv').classList.remove('on'); renderIncome(); incDashCard(); }
 function incFromSugg(id) { const s = incSuggList().find(x => x.id === id); if (!s) return; incForm({ id: '', kind: 'payout', acc: s.acc, date: s.date, status: 'got', gross: s.gross, split: 80, net: Math.round(s.gross * .8), to: '', note: '', sugg: id }); }
 function incSkip(id) { INC.skip.push(id); saveINC(); renderIncome(); }
+/* ===== «Финансы» (этап 2 по Excel «Матрёшка»): цель с лестницей, торговый капитал, выплаты и расходы =====
+   Данные лежат внутри INC (fxj.income.v1) — поэтому попадают в резервную копию и синхронизацию без отдельной работы.
+   INC.goal = { name, start, target, from, to }, INC.glog = [{ id, date, amt, note, op? }], INC.gskip = [id операций «Выплат»]
+   INC.cap = { split: [рабочий, резерв, комиссии] в %, ops: [{ id, date, kind: 'dep'|'wd', amt, note, cash? }], skip: [id движений cTrader] } */
+let FIN_TAB = (() => { try { return localStorage.getItem('fxj.fintab') || 'goal'; } catch (e) { return 'goal'; } })();
+function finInit() {
+  INC.goal = INC.goal || {}; INC.glog = INC.glog || []; INC.gskip = INC.gskip || [];
+  INC.cap = INC.cap || {}; INC.cap.split = INC.cap.split || [60, 35, 5]; INC.cap.ops = INC.cap.ops || []; INC.cap.skip = INC.cap.skip || [];
+}
+function finN(v) { const x = parseFloat(String(v == null ? '' : v).replace(/\s/g, '').replace(',', '.')); return isFinite(x) ? x : 0; }
+function finD(d) { return d ? dFull(d + 'T12:00:00Z') : '—'; }
+function finTab(t) { FIN_TAB = t; try { localStorage.setItem('fxj.fintab', t); } catch (e) {} renderIncome(); }
+function renderIncome() {
+  finInit();
+  const tabs = $('#finTabs');
+  if (tabs) tabs.innerHTML = [['goal', 'Цель'], ['cap', 'Капитал'], ['pay', 'Выплаты и расходы']].map(x => '<button class="' + (FIN_TAB === x[0] ? 'on' : '') + '" onclick="finTab(\'' + x[0] + '\')">' + x[1] + '</button>').join('');
+  const fil = $('#incFil'); if (fil) fil.style.display = FIN_TAB === 'pay' ? '' : 'none';
+  if (FIN_TAB === 'pay') return incPayRender();
+  if (FIN_TAB === 'cap') return finCapRender();
+  return finGoalRender();
+}
+
+/* ---------- Цель ---------- */
+function finGoalCalc() {
+  const g = INC.goal, s = finN(g.start), t = finN(g.target), from = g.from || '', today = dscToday();
+  const rows = INC.glog.slice().sort((a, b) => a.date.localeCompare(b.date) || String(a.id).localeCompare(String(b.id)));
+  let cur = s;
+  const hist = rows.map(x => { const skip = (from && x.date < from) || x.date > today; if (!skip) cur += finN(x.amt); return Object.assign({ after: skip ? null : cur, why: from && x.date < from ? 'до начала отслеживания' : x.date > today ? 'дата в будущем' : '' }, x); });
+  const ok = s >= 0 && t > s, p = ok ? Math.max(0, Math.min(1, (cur - s) / (t - s))) : 0, steps = Math.min(10, Math.floor(p * 10 + 1e-9));
+  return { s, t, cur, ok, p, steps, hist };
+}
+function finGoalSugg() {
+  const g = INC.goal, used = new Set(INC.glog.map(x => x.op).filter(Boolean).concat(INC.gskip));
+  return INC.ops.filter(o => INC_KIND[o.kind] && INC_KIND[o.kind][1] === 'in' && o.status === 'got' && +o.net > 0 && !used.has(o.id) && (!g.from || o.date >= g.from))
+    .sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3);
+}
+function finGoalRender() {
+  const g = INC.goal, k = finGoalCalc(), today = dscToday();
+  $('#incSub').textContent = 'Своя цель и путь к ней по ступеням. Это трекер, а не прогноз дохода';
+  const f = (key, lbl, ph, type) => '<div class="field"><label>' + lbl + '</label><input data-fg="' + key + '" ' + (type === 'date' ? 'type="date"' : 'inputmode="decimal"') + ' value="' + esc(g[key] || '') + '" placeholder="' + esc(ph) + '"></div>';
+  let months = '';
+  if (g.to && k.ok && k.cur < k.t) { const m = Math.round((Date.parse(g.to + 'T12:00:00Z') - Date.parse(today + 'T12:00:00Z')) / (30.44 * 864e5)); months = m > 0 ? 'до ' + finD(g.to) + ' · ' + m + ' мес.' : 'целевая дата прошла'; }
+  const nx = k.steps >= 10 ? null : k.s + (k.t - k.s) * (k.steps + 1) / 10;
+  const kpi = (l, v, c, sub) => '<div class="inc-k"><span>' + l + '</span><b class="' + (c || '') + '">' + v + '</b><small>' + sub + '</small></div>';
+  let h = '<div class="card inc-c"><h2>Моя финансовая цель</h2><p class="mut" style="font-size:12px;margin:4px 0 10px">Задаёшь только свои числа. Десять ступеней делят путь от старта до цели на равные части.</p>' +
+    '<div class="fin-f">' + '<div class="field fin-wide"><label>Цель</label><input data-fg="name" value="' + esc(g.name || '') + '" placeholder="Подушка на 12 месяцев, своя квартира…"></div>' +
+    f('start', 'Старт, $', '3000') + f('target', 'Целевая сумма, $', '18000') + f('from', 'Начало отслеживания', '', 'date') + f('to', 'Целевая дата, если есть', '', 'date') + '</div>' +
+    (finN(g.start) || finN(g.target) ? (k.ok ? '' : '<div class="inc-rule" style="margin:10px 0 0">Целевая сумма должна быть больше стартовой.</div>') : '') + '</div>';
+  if (k.ok) {
+    h += '<div class="inc-ks fin-ks">' +
+      kpi('Сейчас', incM(k.cur), '', 'старт + записи журнала') +
+      kpi('Осталось до цели', incM(Math.max(k.t - k.cur, 0)), '', months || (k.cur >= k.t ? 'цель достигнута' : 'без даты')) +
+      kpi('Прогресс', nf(k.p * 100, 0) + '%', k.p >= 1 ? 'up' : '', 'ступеней: ' + k.steps + ' из 10') +
+      kpi('Следующая ступень', nx == null ? 'Цель!' : incM(nx), nx == null ? 'up' : '', nx == null ? 'все ступени пройдены' : 'ещё ' + incM(nx - k.cur)) + '</div>';
+    h += '<div class="card inc-c"><h2>Лестница прогресса</h2><div class="fin-lad">' + Array.from({ length: 10 }, (_, i) => {
+      const v = k.s + (k.t - k.s) * (i + 1) / 10, c = i < k.steps ? 'ok' : i === k.steps ? 'now' : '';
+      return '<div class="' + c + '" style="height:' + (18 + i * 9) + '%" title="' + esc('Ступень ' + (i + 1) + ': ' + incM(v) + (i < k.steps ? ' — пройдена' : '')) + '"><b>' + (i + 1) + '</b><span>' + (v >= 10000 ? nf(v / 1000, 0) + 'k' : v >= 1000 ? nf(v / 1000, 1) + 'k' : nf(v, 0)) + '</span></div>'; }).join('') + '</div>' +
+      '<div class="fin-ladf"><span>СТАРТ · ' + incM(k.s) + '</span><span>ЦЕЛЬ · ' + incM(k.t) + '</span></div><div class="fin-prog"><i style="width:' + (k.p * 100) + '%"></i></div></div>';
+  }
+  const sg = finGoalSugg();
+  h += sg.map(o => '<div class="inc-sg"><span class="inc-sgi">Выплаты</span><div><b>' + INC_KIND[o.kind][0] + ' ' + finD(o.date) + ' на ' + incM(+o.net) + ' — нет в журнале цели</b><span class="mut">Если эти деньги пошли к цели, добавь их одной кнопкой. Сумму можно поправить.</span></div>' +
+    '<span role="button" class="btn pri sm" onclick="finGoalFromOp(\'' + o.id + '\')">Добавить в цель</span><span role="button" class="btn sm" onclick="finGoalSkip(\'' + o.id + '\')">Не учитывать</span></div>').join('');
+  h += '<div class="card inc-c"><h2>Журнал цели</h2><p class="mut" style="font-size:12px;margin:4px 0 10px">Фактические суммы со знаком: плюс — отложил к цели, минус — взял из неё. Журнал отдельный, торговый капитал он не меняет.</p>' +
+    '<div class="fin-add"><input type="date" id="fgDate" value="' + today + '"><input id="fgAmt" inputmode="decimal" placeholder="+500 или −200"><input id="fgNote" placeholder="откуда / заметка"><button class="btn pri" onclick="finGoalAdd()">Добавить</button></div>' +
+    (k.hist.length ? '<table class="inc-t" style="margin-top:8px"><thead><tr><th>Дата</th><th class="r">Изменение</th><th class="r">После записи</th><th>Заметка</th><th></th></tr></thead><tbody>' +
+      k.hist.slice().reverse().map(x => '<tr><td>' + finD(x.date) + '</td><td class="r ' + cls(finN(x.amt)) + '">' + incM(finN(x.amt), true) + '</td><td class="r">' + (x.after == null ? '<span class="mut">не учтено · ' + x.why + '</span>' : incM(x.after)) + '</td>' +
+        '<td class="mut">' + esc(x.note || '') + (x.op ? ' <span class="inc-chip" style="background:var(--bg3);color:var(--tx3)">из Выплат</span>' : '') + '</td><td class="r"><span role="button" class="inc-x" style="font-size:18px" title="Удалить" onclick="finGoalDel(\'' + x.id + '\')">×</span></td></tr>').join('') + '</tbody></table>'
+      : '<div class="mut" style="padding:14px 0;font-size:12.5px">Записей пока нет.</div>') + '</div>';
+  $('#incBody').innerHTML = h;
+  $$('#incBody [data-fg]').forEach(el => el.addEventListener('change', () => { INC.goal[el.dataset.fg] = el.value.trim(); saveINC(); renderIncome(); }));
+}
+function finGoalAdd() {
+  const date = $('#fgDate').value, amt = finN($('#fgAmt').value.replace('−', '-')), note = $('#fgNote').value.trim();
+  if (!date) return toast('Укажи дату'); if (!amt) return toast('Укажи сумму: плюс или минус');
+  INC.glog.push({ id: 'g' + Date.now().toString(36), date, amt, note }); saveINC(); renderIncome(); toast('Записано');
+}
+function finGoalDel(id) { if (!confirm('Удалить запись из журнала цели?')) return; INC.glog = INC.glog.filter(x => x.id !== id); saveINC(); renderIncome(); }
+function finGoalFromOp(id) {
+  const o = INC.ops.find(x => x.id === id); if (!o) return;
+  const v = prompt('Сколько из этой суммы пошло к цели, $?', String(Math.round(+o.net || 0))); if (v === null) return;
+  const amt = finN(v); if (!amt) return;
+  INC.glog.push({ id: 'g' + Date.now().toString(36), date: o.date, amt, note: INC_KIND[o.kind][0], op: o.id }); saveINC(); renderIncome(); toast('Добавлено в цель');
+}
+function finGoalSkip(id) { INC.gskip.push(id); saveINC(); renderIncome(); }
+
+/* ---------- Капитал ---------- */
+function finCapStart() { try { return finN(ST.capital); } catch (e) { return 0; } }
+function finCapCalc() {
+  const st = finCapStart(), ops = INC.cap.ops.slice().sort((a, b) => a.date.localeCompare(b.date) || String(a.id).localeCompare(String(b.id)));
+  let cur = st, dep = 0, wd = 0, nd = 0, nw = 0;
+  const hist = ops.map(o => { const v = finN(o.amt); if (o.kind === 'wd') { cur -= v; wd += v; nw++; } else { cur += v; dep += v; nd++; } return Object.assign({ after: cur }, o); });
+  return { st, cur, dep, wd, nd, nw, hist };
+}
+function finCapSugg() {
+  const used = new Set(INC.cap.ops.map(o => o.cash).filter(Boolean).concat(INC.cap.skip, INC.ops.map(o => o.cashId).filter(Boolean))), lim = Date.now() - 120 * 864e5, out = [];
+  ACC.accounts.forEach(a => { let c = []; try { c = cashAfter(a); } catch (e) {}
+    c.forEach(x => { const id = a.id + ':' + x.id; if (x.delta && x.ts > lim && !used.has(id)) out.push({ id, acc: a.id, date: dOnly(x.at || new Date(x.ts).toISOString()), delta: +x.delta }); }); });
+  return out.sort((p, q) => q.date.localeCompare(p.date)).slice(0, 3);
+}
+function finCapRender() {
+  const k = finCapCalc(), sp = INC.cap.split.map(finN), sum = sp.reduce((a, b) => a + b, 0), today = dscToday(), base = k.cur > 0 ? k.cur : 0;
+  let rp = 0.3; try { rp = stRisk(); } catch (e) {}
+  $('#incSub').textContent = 'Торговый капитал: пополнения, выводы и разбивка. В результат торговли не входит';
+  const kpi = (l, v, c, sub) => '<div class="inc-k"><span>' + l + '</span><b class="' + (c || '') + '">' + v + '</b><small>' + sub + '</small></div>';
+  let h = '<div class="inc-ks fin-ks">' +
+    kpi('Капитал на старте', k.st ? incM(k.st) : '—', '', '<span role="button" style="cursor:pointer;text-decoration:underline" onclick="go(\'start\');stGo(1)">из «Старт → Три кошелька»</span>') +
+    kpi('Пополнения', incM(k.dep, true), k.dep ? 'up' : '', k.nd + ' ' + plural(k.nd, ['операция', 'операции', 'операций'])) +
+    kpi('Выводы', incM(-k.wd), k.wd ? 'dn' : '', k.nw + ' ' + plural(k.nw, ['операция', 'операции', 'операций'])) +
+    kpi('Капитал по журналу', k.st || k.hist.length ? incM(k.cur) : '—', '', 'старт + пополнения − выводы') + '</div>';
+  if (!k.st) h += '<div class="inc-rule">Стартовый капитал не задан. Он берётся из «Старт → Три кошелька → Торговый капитал». <span role="button" class="btn sm" onclick="go(\'start\');stGo(1)">Открыть «Старт»</span></div>';
+  h += finCapSugg().map(x => '<div class="inc-sg"><span class="inc-sgi">cTrader</span><div><b>' + (x.delta > 0 ? 'Пополнение' : 'Вывод') + ' «' + esc((accById(x.acc) || {}).name || '') + '» ' + finD(x.date) + ' на ' + incM(Math.abs(x.delta)) + '</b><span class="mut">Это движение торгового капитала? Выплаты пропа сюда не относятся — они в «Выплатах и расходах».</span></div>' +
+    '<span role="button" class="btn pri sm" onclick="finCapFromCash(\'' + x.id + '\')">Учесть</span><span role="button" class="btn sm" onclick="finCapSkip(\'' + x.id + '\')">Не учитывать</span></div>').join('');
+  const names = [['Рабочий счёт у брокера', 'торговый баланс и маржа'], ['Неприкосновенный резерв', 'отдельно; счёт им автоматически не пополняется'], ['Комиссии и инфраструктура', 'данные, платформы, челленджи']];
+  h += '<div class="inc-g2"><div class="card inc-c"><h2>Разбивка торгового капитала</h2><p class="mut" style="font-size:12px;margin:4px 0 8px">Доли задаёшь ты, вместе должно быть 100%. Дневник ничего не советует.</p>' +
+    '<table class="inc-t"><thead><tr><th>Назначение</th><th style="width:90px">Доля, %</th><th class="r">Сумма</th></tr></thead><tbody>' +
+    names.map((n, i) => '<tr><td><b>' + n[0] + '</b><div class="mut" style="font-size:11px">' + n[1] + '</div></td><td><input data-fs="' + i + '" inputmode="decimal" value="' + esc(String(INC.cap.split[i] == null ? '' : INC.cap.split[i])) + '" style="width:80px"></td><td class="r">' + (base ? incM(base * sp[i] / 100) : '—') + '</td></tr>').join('') + '</tbody></table>' +
+    '<div class="fin-split">' + sp.map((v, i) => '<i class="c' + i + '" style="width:' + (sum ? v / Math.max(sum, 100) * 100 : 0) + '%"></i>').join('') + '</div>' +
+    (Math.abs(sum - 100) < 0.01 ? '<div class="inc-rule ok" style="margin:0">Доли = 100%.' + (base ? ' Рабочий счёт ' + incM(base * sp[0] / 100) + ' · 1R при ' + String(rp).replace('.', ',') + '% = ' + incM(base * sp[0] / 100 * rp / 100) : '') + '</div>'
+      : '<div class="inc-rule" style="margin:0">Сумма долей ' + nf(sum, 1) + '%: ' + (sum < 100 ? 'не распределено ' + nf(100 - sum, 1) + '%' : 'перебор на ' + nf(sum - 100, 1) + '%') + '.</div>') + '</div>';
+  h += '<div class="card inc-c"><h2>Пополнения и выводы</h2><p class="mut" style="font-size:12px;margin:4px 0 8px">Записываешь вручную; движения из cTrader приходят подсказками сверху. Пополнять счёт из подушки и денег на жизнь нельзя.</p>' +
+    '<div class="fin-add"><input type="date" id="fcDate" value="' + today + '"><select id="fcKind"><option value="dep">Пополнение</option><option value="wd">Вывод</option></select><input id="fcAmt" inputmode="decimal" placeholder="Сумма, $"><input id="fcNote" placeholder="заметка"><button class="btn pri" onclick="finCapAdd()">Добавить</button></div>' +
+    (k.hist.length ? '<table class="inc-t" style="margin-top:8px"><thead><tr><th>Дата</th><th>Операция</th><th class="r">Сумма</th><th class="r">Капитал после</th><th></th></tr></thead><tbody>' +
+      k.hist.slice().reverse().map(o => '<tr><td>' + finD(o.date) + '</td><td>' + (o.kind === 'wd' ? 'Вывод' : 'Пополнение') + (o.cash ? ' <span class="inc-chip" style="background:rgba(10,132,255,.16);color:var(--acc2)">cTrader</span>' : '') + (o.note ? '<div class="mut" style="font-size:11px">' + esc(o.note) + '</div>' : '') + '</td>' +
+        '<td class="r ' + (o.kind === 'wd' ? 'dn' : 'up') + '">' + (o.kind === 'wd' ? incM(-finN(o.amt)) : incM(finN(o.amt), true)) + '</td><td class="r">' + incM(o.after) + '</td><td class="r"><span role="button" class="inc-x" style="font-size:18px" title="Удалить" onclick="finCapDel(\'' + o.id + '\')">×</span></td></tr>').join('') + '</tbody></table>'
+      : '<div class="mut" style="padding:14px 0;font-size:12.5px">Операций пока нет.</div>') + '</div></div>';
+  $('#incBody').innerHTML = h;
+  $$('#incBody [data-fs]').forEach(el => el.addEventListener('change', () => { INC.cap.split[+el.dataset.fs] = finN(el.value); saveINC(); renderIncome(); }));
+}
+function finCapAdd() {
+  const date = $('#fcDate').value, kind = $('#fcKind').value, amt = Math.abs(finN($('#fcAmt').value)), note = $('#fcNote').value.trim();
+  if (!date) return toast('Укажи дату'); if (!amt) return toast('Укажи сумму');
+  INC.cap.ops.push({ id: 'c' + Date.now().toString(36), date, kind, amt, note }); saveINC(); renderIncome(); toast('Записано');
+}
+function finCapDel(id) { if (!confirm('Удалить операцию из журнала капитала?')) return; INC.cap.ops = INC.cap.ops.filter(o => o.id !== id); saveINC(); renderIncome(); }
+function finCapFromCash(id) {
+  const x = finCapSugg().find(s => s.id === id); if (!x) return;
+  INC.cap.ops.push({ id: 'c' + Date.now().toString(36), date: x.date, kind: x.delta > 0 ? 'dep' : 'wd', amt: Math.abs(x.delta), note: 'счёт «' + ((accById(x.acc) || {}).name || '') + '»', cash: id });
+  saveINC(); renderIncome(); toast('Учтено');
+}
+function finCapSkip(id) { INC.cap.skip.push(id); saveINC(); renderIncome(); }
 /* маленькая карточка на Дашборде — выплаты текущего счёта */
 function incDashCard() {
   let c = $('#incDash'); const gb = $('#goalsBox'); if (!gb) return;
   if (!c) { c = document.createElement('div'); c.id = 'incDash'; c.className = 'chartbox'; c.style.marginBottom = '12px'; gb.after(c); }
   const mine = INC.ops.filter(o => o.acc === S.id), t = incTot(mine), all = incTot(INC.ops), last = mine.filter(o => INC_KIND[o.kind][1] === 'in').sort((a, b) => b.date.localeCompare(a.date))[0];
-  c.innerHTML = '<div class="dl-h"><h2 style="margin:0">Выплаты по счёту</h2><span role="button" class="mut" style="font-size:12.5px;cursor:pointer" onclick="go(\'income\')">Весь доход →</span></div>' +
+  c.innerHTML = '<div class="dl-h"><h2 style="margin:0">Выплаты по счёту</h2><span role="button" class="mut" style="font-size:12.5px;cursor:pointer" onclick="FIN_TAB=\'pay\';go(\'income\')">Все выплаты →</span></div>' +
     '<div class="inc-dc"><div><span class="gc-l">Получено с «' + esc(S.name) + '»</span><b class="up">' + incM(t.got) + '</b><small class="mut">' + t.n + ' ' + plural(t.n, ['выплата', 'выплаты', 'выплат']) + (t.cost ? ' · счёт стоил ' + incM(t.cost) : '') + '</small></div>' +
     '<div><span class="gc-l">Ждёт</span><b class="' + (t.wait ? 'warn' : '') + '">' + incM(t.wait) + '</b><small class="mut">' + (last ? 'последняя: ' + dFull(last.date + 'T12:00:00Z') : 'выплат ещё не было') + '</small></div>' +
     '<div><span class="gc-l">Общий доход, все счета</span><b class="' + cls(all.net) + '">' + incM(all.net, true) + '</b><small class="mut">окупаемость ×' + (all.roi ? nf(all.roi, 1) : '—') + '</small></div>' +
@@ -9702,15 +9866,31 @@ function incDashCard() {
 .inc-dc{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:14px;align-items:center;margin-top:10px}
 .inc-dc>div>b{display:block;font-size:22px;letter-spacing:-.5px;font-weight:650;margin:2px 0}.inc-dc small{font-size:11.5px}.inc-dc .gc-l{display:block}
 @media(max-width:1100px){.inc-ks{grid-template-columns:repeat(3,minmax(0,1fr))}.inc-g2{grid-template-columns:1fr}}
+.fin-tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:-4px 0 14px;overflow-x:auto}
+.fin-tabs button{padding:9px 14px;font-size:13.5px;color:var(--tx3);background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap;border-radius:0}
+.fin-tabs button.on{color:var(--tx);border-bottom-color:var(--acc)}
+.fin-f{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.fin-f .fin-wide{grid-column:1/-1}
+.fin-ks{grid-template-columns:repeat(4,minmax(0,1fr))}
+.fin-lad{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:6px;align-items:end;height:210px;margin:14px 0 6px}
+.fin-lad>div{border-radius:9px 9px 4px 4px;background:var(--bg3);display:flex;flex-direction:column;align-items:center;padding-top:6px;font-size:10.5px;color:var(--tx3);min-width:0}
+.fin-lad>div b{font-size:11.5px;font-weight:600}.fin-lad>div span{white-space:nowrap}
+.fin-lad>div.ok{background:linear-gradient(180deg,rgba(48,209,88,.6),rgba(48,209,88,.22));color:var(--tx)}
+.fin-lad>div.now{box-shadow:inset 0 0 0 2px var(--acc);background:linear-gradient(180deg,rgba(10,132,255,.42),rgba(10,132,255,.12));color:var(--tx)}
+.fin-ladf{display:flex;justify-content:space-between;font-size:11.5px;color:var(--tx3)}
+.fin-prog{height:10px;border-radius:6px;background:var(--bg3);overflow:hidden;margin-top:8px}.fin-prog i{display:block;height:100%;background:var(--up)}
+.fin-add{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.fin-add>input[type=date]{flex:0 0 150px}.fin-add>select{flex:0 0 140px;width:auto}.fin-add>input:not([type=date]){flex:1 1 120px;min-width:0}.fin-add>.btn{flex:0 0 auto}
+.fin-split{display:flex;height:12px;border-radius:7px;overflow:hidden;margin:12px 0;background:var(--bg3)}
+.fin-split i.c0{background:var(--acc)}.fin-split i.c1{background:var(--up)}.fin-split i.c2{background:var(--warn)}
+@media(max-width:820px){.fin-f,.fin-ks{grid-template-columns:1fr 1fr}.fin-add>input[type=date],.fin-add>select{flex:1 1 140px}.fin-lad{height:170px}.fin-lad>div span{display:none}}
 @media(max-width:820px){.inc-ks{grid-template-columns:1fr 1fr}.inc-ks .inc-k:first-child{grid-column:1/-1}.inc-dc{grid-template-columns:1fr 1fr}.inc-dcb{grid-column:1/-1}.inc-t th:nth-child(2),.inc-t td:nth-child(2),.inc-t th:nth-child(3),.inc-t td:nth-child(3){display:none}}`;
   document.head.appendChild(css);
   const dash = document.getElementById('p-dash'), sec = document.createElement('section');
   sec.className = 'page'; sec.id = 'p-income';
-  sec.innerHTML = '<div class="row" style="justify-content:space-between;margin-bottom:14px;align-items:flex-end"><div><h1>Доход</h1><div class="sub" id="incSub">—</div></div><div class="inc-fil" id="incFil"></div></div><div id="incBody"></div>';
+  sec.innerHTML = '<div class="row" style="justify-content:space-between;margin-bottom:14px;align-items:flex-end"><div><h1>Финансы</h1><div class="sub" id="incSub">—</div></div><div class="inc-fil" id="incFil"></div></div><div class="fin-tabs" id="finTabs"></div><div id="incBody"></div>';
   dash.parentNode.insertBefore(sec, dash.nextSibling);
   const nav = document.getElementById('nav'), after = nav.querySelector('button[data-p="stats"]');
   const b = document.createElement('button'); b.dataset.p = 'income';
-  b.innerHTML = '<span class="ic"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="4" width="12.4" height="8.5" rx="1.6"/><circle cx="8" cy="8.25" r="1.8"/><path d="M4 6.2v.01M12 10.3v.01"/></svg></span>Доход';
+  b.innerHTML = '<span class="ic"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="4" width="12.4" height="8.5" rx="1.6"/><circle cx="8" cy="8.25" r="1.8"/><path d="M4 6.2v.01M12 10.3v.01"/></svg></span>Финансы';
   b.onclick = () => go('income'); after.parentNode.insertBefore(b, after.nextSibling);
   const og = go; window.go = go = function (p) { og(p); if (p === 'income') renderIncome(); if (p === 'dash') incDashCard(); };
   const orD = renderDash; window.renderDash = renderDash = function () { orD(); incDashCard(); };
