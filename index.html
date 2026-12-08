@@ -855,6 +855,7 @@ input[type=date],input[type=datetime-local]{min-width:0;max-width:100%;box-sizin
 .nb-tc{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:400;color:var(--tx3)}.nb-tb{width:100px;height:6px;border-radius:3px;background:var(--bg3);overflow:hidden}.nb-tb i{display:block;height:100%;background:var(--up)}
 .nb-task{display:flex;align-items:center;gap:10px;padding:5px 0}
 .nb-task b{width:24px;height:24px;border-radius:50%;border:2px solid var(--bg3);display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;font-size:12px;color:transparent;cursor:pointer}
+.nb-src{font-size:10.5px;text-transform:none;letter-spacing:0;font-weight:400;background:rgba(59,130,246,.15);color:var(--acc2);border-radius:20px;padding:1px 8px;margin-left:8px;white-space:nowrap}.nb-task .nb-src{flex:0 0 auto;margin-left:0}
 .nb-task.done b{background:var(--up);border-color:var(--up);color:#06210f}.nb-task.done input{color:var(--tx3);text-decoration:line-through}
 .nb-task input{flex:1;min-width:0}
 .ctacc{position:relative}.ctacc .ctrec{order:4}.ctacc .ctx{order:3;width:26px;height:26px;border-radius:50%;background:var(--bg3);color:var(--tx3);font-size:15px;line-height:1;flex:0 0 auto}.ctacc .ctx:hover{background:var(--dn-bg);color:var(--dn)}
@@ -8593,7 +8594,8 @@ async function dscSubmit(kind, date) {
   if (kind === 'evening' && extra.ex.grat) extra.ex.gs = gratStats().streak;
   if (dscSrv()) { try { await dscCall('/d/day/put', { date, patch: Object.assign({ [kind]: true, log: kind === 'morning' ? 'Утренний чек-лист заполнен' : 'Разбор дня ' + date.split('-').reverse().join('.') + ' заполнен' }, extra) }); } catch (e) { toast('Сохранено на устройстве, сервер недоступен'); } }
   dscDraftClear('dsc_' + kind + '@' + date); if (kind === 'evening') { dscDraftClear('wins@' + date); dscDraftClear('eve@' + date); } else dscDraftClear('day@' + date);
-  toast(kind === 'morning' ? 'Чек-лист заполнен' : 'Разбор дня сохранён'); dscApply(); renderDisc(true);
+  let nbN = 0; if (window.NB_READY) { try { nbN = nbFromDsc(kind, date); } catch (e) {} }
+  toast((kind === 'morning' ? 'Чек-лист заполнен' : 'Разбор дня сохранён') + (nbN ? ' · перенесено в тетрадь' : '')); dscApply(); renderDisc(true);
 }
 async function dscReentry(accId) {
   const cfg = dscCfg(), ans = dscRead('dsc_re_' + accId, cfg.reentry, 15); if (!ans) return;
@@ -8938,7 +8940,7 @@ function nbDayStats(k) {
   return { n: tr.length, w, l, net: tr.reduce((s, t) => s + (+t.net || 0), 0), r: rs.length ? rs.reduce((a, b) => a + b, 0) / rs.length : null };
 }
 function nbAuto(el, path) {                              // поле сохраняется само
-  el.oninput = () => { clearTimeout(el._t); el._t = setTimeout(() => { const [kind, key, field] = path.split('|'); (kind === 'w' ? nbWeekRec(key) : nbDayRec(key))[field] = el.value; saveNB(); if (kind === 'd') nbDaysBar(); }, 400); };
+  el.oninput = () => { clearTimeout(el._t); el._t = setTimeout(() => { const [kind, key, field] = path.split('|'); (kind === 'w' ? nbWeekRec(key) : nbDayRec(key))[field] = el.value; if (kind === 'd') nbUntag(key, field); saveNB(); if (kind === 'd') nbDaysBar(); }, 400); };
 }
 function renderNB() {
   const box = $('#nbBody'); if (!box) return;
@@ -8992,38 +8994,80 @@ function renderNB() {
     return;
   }
   // ---------- день ----------
+  nbPriSync(nbDay);
   const k = nbDay, D = nbDayRec(k), i = days.indexOf(k), stt = nbDayStats(k);
   const tasks = (D.tasks && D.tasks.length ? D.tasks : NB_TASKS.map(t => ({ t: '', ph: t, done: false })));
   const done = tasks.filter(t => t.done).length;
   const wins = ((DSC.days || {})[k] || {}).wins || [];
   h += '<div class="nb-days" id="nbDays"></div>';
   h += '<div class="nb-g2"><div class="card nb-c"><h2>' + NB_WDF[i] + ' ' + k.split('-').reverse().slice(0, 2).join('.') + '</h2>' +
-    '<div class="nb-hd"><span class="nb-ico">◎</span>Что я планирую сегодня сделать</div><textarea class="nb-a" id="nbD1" rows="2" placeholder="+100 $ и максимум 3 сделки">' + esc(D.plan || '') + '</textarea>' +
-    '<div class="nb-hd"><span class="nb-ico">✦</span>Что я для этого сделаю</div><textarea class="nb-a" id="nbD2" rows="2" placeholder="Ретест H1 на золоте, Лондон, риск 0,3%, стоп после 2 убытков">' + esc(D.doo || '') + '</textarea>' +
+    '<div class="nb-hd"><span class="nb-ico">◎</span>Что я планирую сегодня сделать' + nbTag(k, 'plan') + '</div><textarea class="nb-a" id="nbD1" rows="2" placeholder="+100 $ и максимум 3 сделки">' + esc(D.plan || '') + '</textarea>' +
+    '<div class="nb-hd"><span class="nb-ico">✦</span>Что я для этого сделаю' + nbTag(k, 'doo') + '</div><textarea class="nb-a" id="nbD2" rows="2" placeholder="Ретест H1 на золоте, Лондон, риск 0,3%, стоп после 2 убытков">' + esc(D.doo || '') + '</textarea>' +
     '<div class="nb-hd"><span class="nb-ico">★</span>Что я от этого получу</div><textarea class="nb-a" id="nbD3" rows="2" placeholder="Неделя выйдет в плюс, уверенность в системе">' + esc(D.get || '') + '</textarea></div>' +
     '<div class="card nb-c"><h2>5 задач на день <span class="nb-tc"><span id="nbTc">' + done + '/5</span><span class="nb-tb"><i style="width:' + done * 20 + '%"></i></span></span></h2>' +
-    tasks.map((t, j) => '<div class="nb-task' + (t.done ? ' done' : '') + '"><b onclick="nbTask(' + j + ')">✓</b><input data-j="' + esc(j) + '" value="' + esc(t.t || '') + '" placeholder="' + esc(t.ph || NB_TASKS[j]) + '"></div>').join('') +
+    tasks.map((t, j) => '<div class="nb-task' + (t.done ? ' done' : '') + '"><b onclick="nbTask(' + j + ')">✓</b><input data-j="' + esc(j) + '" value="' + esc(t.t || '') + '" placeholder="' + esc(t.ph || NB_TASKS[j]) + '">' + nbTag(k, 't' + j) + '</div>').join('') +
     '<div class="mut" style="font-size:11.5px;margin-top:8px">Вписывай утром, отмечай кружком по ходу дня</div></div></div>';
-  h += '<div class="nb-g2"><div class="card nb-c"><h2>Вечерняя работа <span class="mut" style="font-size:12px;font-weight:400">разбор сделок</span></h2>' +
+  h += '<div class="nb-g2"><div class="card nb-c"><h2>Вечерняя работа <span class="mut" style="font-size:12px;font-weight:400">разбор сделок' + nbTag(k, 'eve') + '</span></h2>' +
     (typeof goalsPlanFact === 'function' ? goalsPlanFact(k) : '') +
     '<div class="nb-lt" style="margin:0 0 8px"><span>Сделок <b>' + stt.n + '</b></span><span>Плюс / минус <b>' + stt.w + '/' + stt.l + '</b></span><span>P&amp;L <b class="' + cls(stt.net) + '">' + fmt(stt.net) + ' ' + cur + '</b></span></div>' +
     '<textarea class="nb-a" id="nbD4" rows="3" placeholder="Как прошли сделки, что по плану, что нет">' + esc(D.eve || '') + '</textarea></div>' +
-    '<div class="card nb-c"><h2>Анализ дня</h2><textarea class="nb-a" id="nbD5" rows="3" placeholder="Главный вывод дня">' + esc(D.an || '') + '</textarea>' +
+    '<div class="card nb-c"><h2>Анализ дня' + nbTag(k, 'an') + '</h2><textarea class="nb-a" id="nbD5" rows="3" placeholder="Главный вывод дня">' + esc(D.an || '') + '</textarea>' +
     '<div class="nb-hd" style="margin-top:12px">5 успехов дня <span class="mut" style="text-transform:none;letter-spacing:0;margin-left:6px">по желанию</span></div>' +
     [0, 1, 2, 3, 4].map(j => '<div class="wins-i"><span>' + (j + 1) + '</span><input class="nbWin" data-j="' + esc(j) + '" value="' + esc(wins[j] || '') + '" placeholder="' + ['Не вошёл без сигнала', 'Соблюдал риск', 'Не двигал стоп', 'Сделал разбор сразу', 'Остановился вовремя'][j] + '"></div>').join('') + '</div></div>';
   box.innerHTML = h; nbDaysBar();
   [['nbD1', 'plan'], ['nbD2', 'doo'], ['nbD3', 'get'], ['nbD4', 'eve'], ['nbD5', 'an']].forEach(x => nbAuto($('#' + x[0]), 'd|' + k + '|' + x[1]));
-  $$('.nb-task input').forEach(el => el.oninput = () => { clearTimeout(el._t); el._t = setTimeout(() => { const d = nbDayRec(k); d.tasks = nbTasksNow(); saveNB(); nbDaysBar(); }, 400); });
+  $$('.nb-task input').forEach(el => el.oninput = () => { clearTimeout(el._t); el._t = setTimeout(() => { const d = nbDayRec(k), j = +el.dataset.j; d.tasks = nbTasksNow(); if ((d.src || {})['t' + j] && !nbLinked(k, j)) nbUntag(k, 't' + j); saveNB(); nbDaysBar(); }, 400); });
   $$('.nbWin').forEach(el => el.oninput = () => { clearTimeout(el._t); el._t = setTimeout(() => { const w = $$('.nbWin').map(x => x.value.trim()).filter(Boolean); const dd = dscDay(k); if (w.length) dd.wins = w; else delete dd.wins; saveDSC(); markDirty(); nbDaysBar(); }, 400); });
 }
 function nbTasksNow() { return $$('.nb-task').map((row, j) => ({ t: row.querySelector('input').value.trim(), ph: row.querySelector('input').placeholder, done: row.classList.contains('done') })); }
-function nbTask(j) { const rows = $$('.nb-task'); rows[j].classList.toggle('done'); const d = nbDayRec(nbDay); d.tasks = nbTasksNow(); saveNB(); const n = d.tasks.filter(t => t.done).length; $('#nbTc').textContent = n + '/5'; $('.nb-tb i').style.width = n * 20 + '%'; nbDaysBar(); }
+function nbTask(j) { const rows = $$('.nb-task'); rows[j].classList.toggle('done'); const d = nbDayRec(nbDay); d.tasks = nbTasksNow(); saveNB(); if (nbLinked(nbDay, j)) nbPriSet(nbDay, j, d.tasks[j].done); const n = d.tasks.filter(t => t.done).length; $('#nbTc').textContent = n + '/5'; $('.nb-tb i').style.width = n * 20 + '%'; nbDaysBar(); }
 function nbDaysBar() { const el = $('#nbDays'); if (!el) return; const t = nbKey(new Date());
   el.innerHTML = nbWeekDays().map((k, i) => '<button class="' + (k === nbDay ? 'on' : '') + (k === t ? ' today' : '') + '" onclick="nbDay=\'' + escJ(k) + '\';renderNB()">' + NB_WD[i] + '<small>' + k.split('-').reverse().slice(0, 2).join('.') + '</small><i class="' + nbFilled(k) + '"></i></button>').join(''); }
 function nbShift(d) { const x = new Date(nbWeek || new Date()); x.setDate(x.getDate() + d); nbWeek = x; nbDay = null; renderNB(); }
 function nbSetMode(m) { nbMode = m; renderNB(); }
+/* ---------- чек-лист «Допуска дня» → тетрадь (решение 2026-12-08, вариант 1) ----------
+   После сохранения утра/разбора заполняются только ПУСТЫЕ поля тетради, src[поле] = 1 — пометка «из чек-листа».
+   Правка поля в тетради снимает пометку. Задачи 1–3 = приоритеты 1–3: кружок ↔ статус «Готово», пока текст совпадает. */
+var NB_READY = true;
+function nbTag(k, f) { return ((NB.days[k] || {}).src || {})[f] ? '<span class="nb-src" data-src="' + esc(f) + '">из чек-листа</span>' : ''; }
+function nbUntag(k, f) { const D = NB.days[k]; if (D && D.src && D.src[f]) { delete D.src[f]; const el = document.querySelector('.nb-src[data-src="' + f + '"]'); if (el && nbDay === k) el.remove(); } }
+function nbPri(k) { return ((((typeof DSC !== 'undefined' && DSC.days) || {})[k] || {}).day || {}).pri || []; }
+function nbLinked(k, j) { const D = NB.days[k] || {}, p = nbPri(k)[j], t = (D.tasks || [])[j]; return !!(j < 3 && p && t && (D.src || {})['t' + j] && String(t.t || '').trim() === String(p.t || '').trim()); }
+function nbPriSet(k, j, done) {                          // кружок в тетради → статус приоритета
+  const p = nbPri(k)[j]; if (!p) return; const s = done ? 'Готово' : p.s === 'Готово' ? 'В процессе' : p.s; if (s === p.s) return;
+  p.s = s; saveDSC(); markDirty(); try { if (window.DX_READY) dxPush(k); } catch (e) {}
+}
+function nbPriSync(k) {                                   // статус приоритета → кружок в тетради
+  const D = NB.days[k]; if (!D || !D.tasks) return; let ch = false;
+  [0, 1, 2].forEach(j => { if (!nbLinked(k, j)) return; const v = nbPri(k)[j].s === 'Готово'; if (!!D.tasks[j].done !== v) { D.tasks[j].done = v; ch = true; } });
+  if (ch) saveNB();
+}
+function nbFromDsc(kind, date) {                          // вернёт, сколько полей перенесено
+  const d = (DSC.days || {})[date] || {}, D = nbDayRec(date), src = D.src = D.src || {}; let n = 0;
+  const put = (f, v) => { v = String(v || '').trim(); if (!v || String(D[f] || '').trim()) return; D[f] = v; src[f] = 1; n++; };
+  if (kind === 'morning') {
+    const x = d.day || {};
+    put('plan', x.goal);
+    put('doo', [x.ctx, x.cnc ? 'Не торгую: ' + x.cnc : '', (x.win || []).length ? 'Окно: ' + x.win.map(w => w.join('–')).join(', ') : ''].filter(Boolean).join('\n'));
+    const pri = (x.pri || []).slice(0, 3);
+    if (pri.length) {
+      const t = (D.tasks && D.tasks.length ? D.tasks : NB_TASKS.map(p => ({ t: '', ph: p, done: false }))).map(o => Object.assign({}, o));
+      pri.forEach((p, j) => { if (t[j] && !String(t[j].t || '').trim() && p.t) { t[j].t = p.t; t[j].done = p.s === 'Готово'; src['t' + j] = 1; n++; } });
+      D.tasks = t;
+    }
+  } else {
+    put('eve', ((d.evening || {}).ans || []).filter(a => a && String(a.a || '').trim()).map(a => String(a.q || '').replace(/[\s:?]+$/, '') + ': ' + String(a.a).trim()).join('\n'));
+    const e = d.eve || {};
+    put('an', [e.les ? 'Урок: ' + e.les : '', e.dev && e.dev.fix ? 'Завтра меняю: ' + e.dev.fix : ''].filter(Boolean).join('\n'));
+  }
+  if (!Object.keys(src).length) delete D.src;
+  saveNB(); return n;
+}
+/* тетрадь → утренний чек-лист: что подставить в пустые цель и приоритеты */
+function nbForMorning(date) { const D = NB.days[date] || {}; return { goal: String(D.plan || '').trim(), pri: (D.tasks || []).slice(0, 3).map(t => String((t && t.t) || '').trim()) }; }
 /* карточка тетради в «Допуск дня» */
 function nbTodayCard() {
+  try { nbPriSync(nbKey(new Date())); } catch (e) {}
   const k = nbKey(new Date()), D = NB.days[k] || {}, done = (D.tasks || []).filter(t => t.done).length, f = nbFilled(k);
   return '<div class="card nb-c" style="margin-bottom:14px"><div class="dl-h"><h2 style="margin:0">Целевая тетрадь · сегодня</h2><span class="' + (f === 'ok' ? 'up' : f === 'half' ? 'warn' : 'mut') + '" style="font-size:12.5px;font-weight:600">' + (f === 'ok' ? '✓ заполнена' : f === 'half' ? 'заполнена частично' : 'не заполнена') + '</span></div>' +
     (D.plan ? '<div class="nb-a ro">' + esc(D.plan) + '</div>' : '<div class="mut" style="font-size:12.5px">План, «что сделаю», «что получу» и 5 задач на день.</div>') +
@@ -10763,10 +10807,10 @@ function dxCarry(date) {      // «Перенесено» из последне�
   return DSC.days[ks[ks.length - 1]].day.pri.filter(p => p.s === 'Перенесено').map(p => p.t).slice(0, 3);
 }
 function dxGoalHtml(date) {
-  const cr = dxCarry(date);
-  return '<div class="dblk"><h3>Цель и приоритеты дня</h3><div class="dh">Цель — про процесс, а не про деньги. Приоритеты — до трёх, по желанию; статус отметишь днём в «Мой день» или вечером в разборе.' + (cr.length ? ' Перенесённое со вчера подставлено.' : '') + '</div>' +
-    '<input data-i="goal" placeholder="Следовать своему плану; не искать сделку без своих условий">' +
-    [0, 1, 2].map(j => '<div class="wins-i dx-pi"><span>' + (j + 1) + '</span><input data-i="p' + j + '" value="' + esc(cr[j] || '') + '" placeholder="' + esc(DX_PH[j]) + '"></div>').join('') + '</div>';
+  const cr = dxCarry(date), nb = window.NB_READY ? nbForMorning(date) : { goal: '', pri: [] }, fromNb = !!(nb.goal || nb.pri.some((t, j) => t && !cr[j]));
+  return '<div class="dblk"><h3>Цель и приоритеты дня</h3><div class="dh">Цель — про процесс, а не про деньги. Приоритеты — до трёх, по желанию; статус отметишь днём в «Мой день» или вечером в разборе.' + (cr.length ? ' Перенесённое со вчера подставлено.' : '') + (fromNb ? ' Подставлено из Целевой тетради.' : '') + '</div>' +
+    '<input data-i="goal" value="' + esc(nb.goal) + '" placeholder="Следовать своему плану; не искать сделку без своих условий">' +
+    [0, 1, 2].map(j => '<div class="wins-i dx-pi"><span>' + (j + 1) + '</span><input data-i="p' + j + '" value="' + esc(cr[j] || nb.pri[j] || '') + '" placeholder="' + esc(DX_PH[j]) + '"></div>').join('') + '</div>';
 }
 function dxCtxHtml() {
   return '<div class="dblk" id="dsCtx"><h3>Контекст и условие отмены</h3><div class="dh">На сегодня, своими словами. Общие правила — в «Моём протоколе».</div>' +
@@ -10796,7 +10840,7 @@ function dxPush(date) {
 }
 function dxPri(date, j, s) {
   const p = (((DSC.days[date] || {}).day || {}).pri || [])[j]; if (!p) return;
-  p.s = s; saveDSC(); markDirty(); dxPush(date); renderDisc(true);
+  p.s = s; saveDSC(); markDirty(); dxPush(date); if (window.NB_READY) nbPriSync(date); renderDisc(true);
 }
 /* вечер: статусы приоритетов того дня */
 function dxEveHtml(date) {
